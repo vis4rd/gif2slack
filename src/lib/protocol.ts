@@ -1,4 +1,5 @@
 import type { Crop } from './crop'
+import type { FrameRange } from './timeline'
 
 /** Slack's hard limit for a custom emoji file. */
 export const SLACK_MAX_BYTES = 128 * 1024
@@ -13,6 +14,8 @@ export interface ConvertRequest {
   data: Uint8Array
   /** Square crop in source pixels (may extend beyond the GIF). */
   crop: Crop
+  /** Frames to convert (inclusive indices). Earlier frames are still decoded, since later ones build on them. */
+  range: FrameRange
   /** Output side in pixels (128 for Slack). */
   out: number
   /** Size target in bytes. */
@@ -37,7 +40,7 @@ export interface ConvertReport {
   colors: number
   /** Frame-rate divisor that was applied (1 = every frame kept). */
   step: number
-  /** Frames in the output / in the source. */
+  /** Frames in the output / in the selected range of the source. */
   frames: number
   sourceFrames: number
   durationMs: number

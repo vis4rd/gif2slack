@@ -1,5 +1,6 @@
 import { onScopeDispose, ref, shallowRef } from 'vue'
 import { OUT_SIZE, type Crop } from '@/lib/crop'
+import type { FrameRange } from '@/lib/timeline'
 import {
   TARGET_BYTES,
   type ConvertReport,
@@ -42,7 +43,7 @@ export function useConverter() {
     status.value = 'error'
   }
 
-  function convert(data: Uint8Array, crop: Crop) {
+  function convert(data: Uint8Array, crop: Crop, range: FrameRange) {
     stop()
     clearResult()
     error.value = null
@@ -70,11 +71,12 @@ export function useConverter() {
     w.onerror = (ev) => fail(ev.message || 'The converter crashed unexpectedly.')
     w.onmessageerror = () => fail('The converter sent something unreadable.')
 
-    // `crop` usually arrives as a Vue reactive proxy, which structured clone rejects: send a plain copy.
+    // `crop` and `range` usually arrive as Vue reactive proxies, which structured clone rejects: send plain copies.
     const request: ConvertRequest = {
       type: 'convert',
       data,
       crop: { x: crop.x, y: crop.y, size: crop.size },
+      range: { first: range.first, last: range.last },
       out: OUT_SIZE,
       maxBytes: TARGET_BYTES,
     }

@@ -4,26 +4,38 @@ import CropEditor from './components/CropEditor.vue'
 import GifInfoPanel from './components/GifInfoPanel.vue'
 import ResultCard from './components/ResultCard.vue'
 import SourceInput from './components/SourceInput.vue'
+import TimelineStrip from './components/TimelineStrip.vue'
+import TimeRangeFields from './components/TimeRangeFields.vue'
 import { useConverter } from './composables/useConverter'
 import { useFrames } from './composables/useFrames'
 import { useGifInfo } from './composables/useGifInfo'
 import { usePlayer } from './composables/usePlayer'
 import { useSource } from './composables/useSource'
 import { fitCrop, type Crop } from './lib/crop'
-import { buildTimeline, fullRange } from './lib/timeline'
+import { buildTimeline, clampRange, fullRange, type FrameRange } from './lib/timeline'
 
 const { source, loading, progress, error, notice, loadUrl, loadFile, cancel } = useSource()
 const { status, stage, pct, result, error: convertError, convert, reset } = useConverter()
 const sourceInfo = useGifInfo(() => source.value?.bytes)
 const frames = useFrames(() => source.value?.bytes)
 
-// Preview playback: every frame's own delay, looping over the whole GIF for now.
+// The part of the GIF to turn into an emoji (whole GIF by default). It drives both the preview
+// loop and the conversion. `activeRange` is the same thing, always valid for the current GIF.
 const timeline = computed(() =>
   sourceInfo.info.value ? buildTimeline(sourceInfo.info.value.delaysMs) : null,
 )
+const range = ref<FrameRange>({ first: 0, last: 0 })
+const activeRange = computed(() =>
+  timeline.value ? clampRange(timeline.value.delaysMs.length, range.value) : range.value,
+)
+watch(timeline, (tl) => {
+  range.value = tl ? fullRange(tl.delaysMs.length) : { first: 0, last: 0 }
+})
+
+// Preview playback: each frame's own delay, looping over the selected range.
 const player = usePlayer({
   timeline: () => timeline.value,
-  range: () => (timeline.value ? fullRange(timeline.value.delaysMs.length) : null),
+  range: () => (timeline.value ? activeRange.value : null),
   ready: () => frames.status.value === 'ready',
 })
 
@@ -45,8 +57,8 @@ watch(source, (s) => {
   }
 })
 
-// A result always belongs to the framing it was made with, so moving the box discards it.
-watch(crop, () => {
+// A result always belongs to the framing and time range it was made with, so changing either discards it.
+watch([crop, range], () => {
   if (!running.value) reset()
 })
 
@@ -57,7 +69,7 @@ watch(result, async (r) => {
 })
 
 function makeEmoji() {
-  if (source.value) convert(source.value.bytes, crop.value)
+  if (source.value) convert(source.value.bytes, crop.value, activeRange.value)
 }
 </script>
 
@@ -102,7 +114,32 @@ function makeEmoji() {
         :height="source.height"
         :disabled="running"
         @toggle-play="player.toggle"
-      />
+      >
+        <template v-if="timeline && timeline.delaysMs.length > 1" #under-stage>
+          <TimelineStrip
+            :timeline="timeline"
+            :range="activeRange"
+            :index="player.index.value"
+            :bitmaps="frames.bitmaps.value"
+            :src-width="source.width"
+            :src-height="source.height"
+            :disabled="running"
+            @update:range="range = $event"
+            @seek="player.seek"
+            @scrub-start="player.beginScrub"
+            @scrub-end="player.endScrub"
+          />
+        </template>
+        <template v-if="timeline && timeline.delaysMs.length > 1" #side>
+          <TimeRangeFields
+            :timeline="timeline"
+            :range="activeRange"
+            :disabled="running"
+            @update:range="range = $event"
+            @seek="player.seek"
+          />
+        </template>
+      </CropEditor>
 
       <div class="actions">
         <button type="button" class="primary" :disabled="running" @click="makeEmoji">

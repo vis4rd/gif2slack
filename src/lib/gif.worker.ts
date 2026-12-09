@@ -2,6 +2,7 @@ import { GifDecoder } from './decode'
 import { fitToBudget } from './encode'
 import { countColors } from './gifinfo'
 import { previewScale } from './preview'
+import { clampRange, pickOutputFrames } from './timeline'
 import { createRenderer } from './render'
 import type {
   AnalyzeRequest,
@@ -20,8 +21,8 @@ import type {
  *  - `frames`: decode every frame into a (downscaled) bitmap for the animated previews.
  */
 
-/** Source GIFs with more frames than this are evenly thinned before rendering (memory/time bound). */
-const MAX_FRAMES = 600
+/** At most this many frames are rendered and encoded; more are evenly thinned (memory/time bound). */
+const MAX_RENDER_FRAMES = 600
 
 const post = (msg: WorkerResponse, transfer: Transferable[] = []) =>
   (self as unknown as { postMessage(m: unknown, t: Transferable[]): void }).postMessage(msg, transfer)
@@ -32,19 +33,21 @@ const EXPECTED_ATTEMPTS = 6
 function run(req: ConvertRequest): void {
   const dec = new GifDecoder(req.data)
   const renderer = createRenderer(dec.width, dec.height, req.crop, req.out)
-  const stride = Math.max(1, Math.ceil(dec.frameCount / MAX_FRAMES))
+  const range = clampRange(dec.frameCount, req.range)
+  const picked = pickOutputFrames(dec.delaysMs, range, MAX_RENDER_FRAMES)
 
   const frames: Uint8ClampedArray[] = []
   const delaysMs: number[] = []
   let lastPct = -1
+  // Frames before the range are still decoded (later frames are drawn on top of them), just not
+  // rendered; decoding stops after the last wanted frame.
   for (const f of dec.frames()) {
-    if (f.index % stride !== 0) continue // still composited (disposal needs it), just not rendered
+    if (f.index > range.last) break
+    if (f.index !== picked.indices[frames.length]) continue
+    delaysMs.push(picked.delaysMs[frames.length]!)
     frames.push(renderer.render(f.rgba))
-    let delay = 0
-    for (let k = f.index; k < Math.min(f.index + stride, dec.frameCount); k++) delay += dec.delaysMs[k]!
-    delaysMs.push(delay)
 
-    const pct = Math.floor((f.index / dec.frameCount) * 100)
+    const pct = Math.floor((frames.length / picked.indices.length) * 100)
     if (pct !== lastPct) post({ type: 'progress', stage: 'render', pct: (lastPct = pct) })
   }
 
@@ -54,9 +57,10 @@ function run(req: ConvertRequest): void {
 
   const report: ConvertReport = {
     colors: fit.params.colors,
-    step: fit.params.step * stride,
+    // overall thinning: the size search's step times how many source frames each rendered frame stands for
+    step: fit.params.step * (picked.indices.length > 0 ? (range.last - range.first + 1) / picked.indices.length : 1),
     frames: fit.frameCount,
-    sourceFrames: dec.frameCount,
+    sourceFrames: range.last - range.first + 1,
     durationMs: fit.durationMs,
     fps: fit.durationMs > 0 ? (fit.frameCount * 1000) / fit.durationMs : 0,
     bytes: fit.bytes.length,

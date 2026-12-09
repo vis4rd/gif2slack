@@ -181,64 +181,70 @@ const size = computed(() => Math.round(crop.value.size))
     </div>
 
     <div class="editor-body">
-      <div ref="stage" class="stage checker" :style="stageStyle" @wheel.prevent="onWheel">
-        <FramePreview
-          class="stage-canvas"
-          :bitmaps="bitmaps"
-          :index="index"
-          :src-width="width"
-          :src-height="height"
-          :view="bounds"
-        />
-        <div class="stage-outline" :style="gifOutlineStyle" />
-        <p v-if="!bitmaps.length && framesStatus !== 'failed'" class="stage-note">Decoding frames…</p>
-        <div
-          class="crop-box"
-          :style="boxStyle"
-          tabindex="0"
-          role="group"
-          aria-label="Emoji crop area. Arrow keys move it, plus and minus resize it."
-          @pointerdown.prevent="startMove"
-          @pointermove="onPointerMove"
-          @pointerup="endDrag"
-          @pointercancel="endDrag"
-          @keydown="onKey"
-        >
-          <span
-            v-for="c in corners"
-            :key="c"
-            class="handle"
-            :class="c"
-            @pointerdown.stop.prevent="startResize($event, c)"
+      <div class="stage-col" :style="stageStyle">
+        <div ref="stage" class="stage checker" @wheel.prevent="onWheel">
+          <FramePreview
+            class="stage-canvas"
+            :bitmaps="bitmaps"
+            :index="index"
+            :src-width="width"
+            :src-height="height"
+            :view="bounds"
           />
+          <div class="stage-outline" :style="gifOutlineStyle" />
+          <p v-if="!bitmaps.length && framesStatus !== 'failed'" class="stage-note">Decoding frames…</p>
+          <div
+            class="crop-box"
+            :style="boxStyle"
+            tabindex="0"
+            role="group"
+            aria-label="Emoji crop area. Arrow keys move it, plus and minus resize it."
+            @pointerdown.prevent="startMove"
+            @pointermove="onPointerMove"
+            @pointerup="endDrag"
+            @pointercancel="endDrag"
+            @keydown="onKey"
+          >
+            <span
+              v-for="c in corners"
+              :key="c"
+              class="handle"
+              :class="c"
+              @pointerdown.stop.prevent="startResize($event, c)"
+            />
+          </div>
         </div>
+        <slot name="under-stage" />
       </div>
 
-      <div class="previews">
-        <figure>
-          <div class="preview checker" :style="{ width: `${OUT_SIZE}px`, height: `${OUT_SIZE}px` }">
-            <FramePreview
-              :bitmaps="bitmaps"
-              :index="index"
-              :src-width="width"
-              :src-height="height"
-              :view="cropView"
-            />
-          </div>
-          <figcaption>Result</figcaption>
-        </figure>
-        <figure>
-          <div class="preview checker" style="width: 32px; height: 32px">
-            <FramePreview
-              :bitmaps="bitmaps"
-              :index="index"
-              :src-width="width"
-              :src-height="height"
-              :view="cropView"
-            />
-          </div>
-          <figcaption>In chat</figcaption>
-        </figure>
+      <div class="side">
+        <div class="previews">
+          <figure>
+            <div class="preview checker" :style="{ width: `${OUT_SIZE}px`, height: `${OUT_SIZE}px` }">
+              <FramePreview
+                :bitmaps="bitmaps"
+                :index="index"
+                :src-width="width"
+                :src-height="height"
+                :view="cropView"
+              />
+            </div>
+            <figcaption>Result</figcaption>
+          </figure>
+          <figure>
+            <div class="preview checker" style="width: 32px; height: 32px">
+              <FramePreview
+                :bitmaps="bitmaps"
+                :index="index"
+                :src-width="width"
+                :src-height="height"
+                :view="cropView"
+              />
+            </div>
+            <figcaption>In chat</figcaption>
+          </figure>
+        </div>
+        <slot name="side" />
       </div>
     </div>
 

@@ -1,10 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildTimeline,
+  clampRange,
   frameAtElapsed,
   frameAtTime,
   fullRange,
+  isFullRange,
+  nearestBoundary,
+  pickOutputFrames,
   rangeDurationMs,
+  rangeFromTimes,
+  snapRangeEnd,
+  snapRangeStart,
+  stepRangeEnd,
+  stepRangeStart,
+  summarizeRange,
 } from '../timeline'
 
 // frames: 0 → 0–40 ms, 1 → 40–80, 2 → 80–280 (long), 3 → 280–320
@@ -105,5 +115,119 @@ describe('frameAtElapsed', () => {
 
   it('a one-frame range always shows that frame', () => {
     expect(frameAtElapsed(tl, { first: 2, last: 2 }, 12345)).toBe(2)
+  })
+})
+
+describe('clampRange / isFullRange', () => {
+  it('keeps a range inside the GIF with first ≤ last', () => {
+    expect(clampRange(4, { first: -3, last: 99 })).toEqual({ first: 0, last: 3 })
+    expect(clampRange(4, { first: 2, last: 1 })).toEqual({ first: 2, last: 2 })
+    expect(clampRange(4, { first: 9, last: 12 })).toEqual({ first: 3, last: 3 })
+    expect(clampRange(4, { first: 1.9, last: 2.7 })).toEqual({ first: 1, last: 2 })
+    expect(clampRange(1, { first: 0, last: 5 })).toEqual({ first: 0, last: 0 })
+  })
+
+  it('knows when the whole GIF is selected', () => {
+    expect(isFullRange(4, { first: 0, last: 3 })).toBe(true)
+    expect(isFullRange(4, { first: 0, last: 2 })).toBe(false)
+    expect(isFullRange(4, { first: 1, last: 3 })).toBe(false)
+  })
+})
+
+describe('nearestBoundary', () => {
+  it('picks the closest frame boundary, ties going to the earlier one', () => {
+    // boundaries at 0, 40, 80, 280, 320
+    const at = (ms: number) => nearestBoundary(tl, ms)
+    expect([0, 19, 20, 21, 40, 59, 61, 80].map(at)).toEqual([0, 0, 0, 1, 1, 1, 2, 2])
+    expect([100, 160, 200, 279, 280, 300, 301].map(at)).toEqual([2, 2, 3, 3, 3, 3, 4])
+  })
+
+  it('clamps outside the timeline', () => {
+    expect(nearestBoundary(tl, -5)).toBe(0)
+    expect(nearestBoundary(tl, 320)).toBe(4)
+    expect(nearestBoundary(tl, 9999)).toBe(4)
+  })
+})
+
+describe('snapping range ends', () => {
+  it('start snaps to the nearest boundary but can not pass the last frame', () => {
+    expect(snapRangeStart(tl, 100, fullRange(4))).toEqual({ first: 2, last: 3 })
+    expect(snapRangeStart(tl, 300, { first: 0, last: 1 })).toEqual({ first: 1, last: 1 })
+    expect(snapRangeStart(tl, 0, { first: 2, last: 3 })).toEqual({ first: 0, last: 3 })
+  })
+
+  it('end snaps to the nearest boundary but can not go before the first frame', () => {
+    expect(snapRangeEnd(tl, 100, fullRange(4))).toEqual({ first: 0, last: 1 })
+    expect(snapRangeEnd(tl, 0, { first: 2, last: 3 })).toEqual({ first: 2, last: 2 })
+    expect(snapRangeEnd(tl, 9999, { first: 1, last: 1 })).toEqual({ first: 1, last: 3 })
+  })
+
+  it('typed times snap both ends and always leave at least one frame', () => {
+    expect(rangeFromTimes(tl, 40, 280)).toEqual({ first: 1, last: 2 })
+    expect(rangeFromTimes(tl, 0, 9999)).toEqual({ first: 0, last: 3 })
+    expect(rangeFromTimes(tl, 100, 100)).toEqual({ first: 2, last: 2 }) // empty → one frame
+    expect(rangeFromTimes(tl, 200, 0)).toEqual({ first: 3, last: 3 }) // reversed → one frame
+    expect(rangeFromTimes(tl, 320, 400)).toEqual({ first: 3, last: 3 }) // start at the very end
+  })
+
+  it('keyboard steps stay inside the GIF and never empty the range', () => {
+    expect(stepRangeStart({ first: 0, last: 3 }, 2)).toEqual({ first: 2, last: 3 })
+    expect(stepRangeStart({ first: 0, last: 3 }, 10)).toEqual({ first: 3, last: 3 })
+    expect(stepRangeStart({ first: 1, last: 3 }, -5)).toEqual({ first: 0, last: 3 })
+    expect(stepRangeEnd(4, { first: 0, last: 3 }, -1)).toEqual({ first: 0, last: 2 })
+    expect(stepRangeEnd(4, { first: 1, last: 3 }, -10)).toEqual({ first: 1, last: 1 })
+    expect(stepRangeEnd(4, { first: 0, last: 1 }, 5)).toEqual({ first: 0, last: 3 })
+  })
+})
+
+describe('summarizeRange', () => {
+  it('reports start, end, duration and frame count', () => {
+    expect(summarizeRange(tl, { first: 1, last: 2 })).toEqual({ startMs: 40, endMs: 280, durationMs: 240, frames: 2 })
+    expect(summarizeRange(tl, fullRange(4))).toEqual({ startMs: 0, endMs: 320, durationMs: 320, frames: 4 })
+  })
+})
+
+describe('pickOutputFrames', () => {
+  const delays = [40, 40, 200, 40]
+  const sum = (a: number[]) => a.reduce((x, y) => x + y, 0)
+
+  it('keeps every frame when the range already fits', () => {
+    expect(pickOutputFrames(delays, fullRange(4), 600)).toEqual({ indices: [0, 1, 2, 3], delaysMs: delays })
+    expect(pickOutputFrames(delays, { first: 1, last: 2 }, 50)).toEqual({ indices: [1, 2], delaysMs: [40, 200] })
+  })
+
+  it('thins evenly and adds the dropped frames\' delays to the frame before them', () => {
+    expect(pickOutputFrames(delays, fullRange(4), 2)).toEqual({ indices: [0, 2], delaysMs: [80, 240] })
+    expect(pickOutputFrames(delays, { first: 1, last: 3 }, 2)).toEqual({ indices: [1, 2], delaysMs: [40, 240] })
+    expect(pickOutputFrames(delays, fullRange(4), 1)).toEqual({ indices: [0], delaysMs: [320] })
+    expect(pickOutputFrames(delays, fullRange(4), 0)).toEqual({ indices: [0], delaysMs: [320] })
+  })
+
+  it('158 frames of 40 ms down to 50: spread evenly, duration unchanged', () => {
+    const many = Array.from({ length: 158 }, () => 40)
+    const { indices, delaysMs } = pickOutputFrames(many, fullRange(158), 50)
+    expect(indices).toHaveLength(50)
+    expect(indices[0]).toBe(0)
+    expect(sum(delaysMs)).toBe(158 * 40)
+    // every picked frame stands for 3 or 4 source frames
+    expect(new Set(delaysMs)).toEqual(new Set([120, 160]))
+  })
+
+  it('always returns strictly increasing indices inside the range and preserves the duration', () => {
+    for (let m = 1; m <= 130; m += 7) {
+      for (const max of [1, 2, 7, 50, 64, 200]) {
+        const lens = Array.from({ length: m + 5 }, (_, i) => 20 + ((i * 37) % 11) * 10)
+        const range = { first: 3, last: 3 + m - 1 }
+        const picked = pickOutputFrames(lens, range, max)
+        expect(picked.indices.length).toBe(Math.min(m, max))
+        expect(picked.indices[0]).toBe(range.first)
+        picked.indices.forEach((f, i) => {
+          expect(f).toBeGreaterThanOrEqual(range.first)
+          expect(f).toBeLessThanOrEqual(range.last)
+          if (i) expect(f).toBeGreaterThan(picked.indices[i - 1]!)
+        })
+        expect(sum(picked.delaysMs)).toBe(sum(lens.slice(range.first, range.last + 1)))
+      }
+    }
   })
 })

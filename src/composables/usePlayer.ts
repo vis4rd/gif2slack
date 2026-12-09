@@ -69,6 +69,24 @@ export function usePlayer(sources: PlayerSources) {
     },
   )
 
+  // A different range: keep the frame on screen if it is still inside (no jump while a handle is
+  // being dragged), otherwise start again from the beginning of the new range.
+  watch(
+    () => [sources.range()?.first, sources.range()?.last],
+    () => {
+      const tl = sources.timeline()
+      const range = sources.range()
+      if (!tl || !range) return
+      if (index.value >= range.first && index.value <= range.last) {
+        position = tl.starts[index.value]! - tl.starts[range.first]!
+      } else {
+        position = 0
+        index.value = range.first
+      }
+      last = performance.now()
+    },
+  )
+
   /** Jump to the start of frame `frame` (an absolute frame index inside the range). */
   function seek(frame: number) {
     const tl = sources.timeline()
@@ -82,7 +100,19 @@ export function usePlayer(sources: PlayerSources) {
 
   const toggle = () => (playing.value = !playing.value)
 
+  // While the user drags something on the timeline the animation holds still, then carries on
+  // (only if it was playing before).
+  let resumeAfterScrub = false
+  function beginScrub() {
+    resumeAfterScrub = playing.value
+    playing.value = false
+  }
+  function endScrub() {
+    if (resumeAfterScrub) playing.value = true
+    resumeAfterScrub = false
+  }
+
   onScopeDispose(stopLoop)
 
-  return { index, playing, seek, toggle }
+  return { index, playing, seek, toggle, beginScrub, endScrub }
 }

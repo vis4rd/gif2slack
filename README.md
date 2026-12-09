@@ -12,6 +12,9 @@ download of the GIF you asked for. There is no server, so it can be hosted on Gi
    The square may hang over the edge of the GIF; the part outside becomes transparent. **Fit** shows the whole GIF
    (letterboxed), **Fill** crops to the largest centred square.
    The panel above the editor shows the original GIF's resolution, frames, duration, frame rate, colour count and file size.
+   Under the preview, drag the handles on the frame strip (or type exact start / end times in the *Time range* box)
+   to use only part of the animation. Fewer frames means a higher frame rate and more colours fit in the size limit.
+   Times snap to frame boundaries; the previews loop just the selected range.
 3. **Make emoji**, check the preview, download it, then add it in Slack under *Customize workspace → Emoji*.
 
 If a host doesn't allow cross-origin downloads (CORS), the link can't be fetched from a web page. Save the GIF and drop
@@ -48,10 +51,10 @@ npm run preview    # serve dist/ locally
 | `src/lib/encode.ts` | gifenc wrapper: palette, frame decimation, diff optimisation, quality ladder, size search |
 | `src/lib/gif.worker.ts` | Runs decode → render → encode, and colour counting, off the UI thread |
 | `src/lib/gifinfo.ts` | Frames, duration, fps, file size and exact colour count of a GIF |
-| `src/lib/timeline.ts` | Frame start times, time → frame lookup, looping playback position |
+| `src/lib/timeline.ts` | Frame start times, time → frame lookup, looping playback, range snapping, which frames to render |
 | `src/lib/preview.ts` | How far to shrink the decoded preview frames to stay within a memory budget |
 | `src/composables/` | `useSource` (loading), `useConverter` (worker lifecycle), `useGifInfo` (info + colour count), `useFrames` (decoded preview frames), `usePlayer` (animation clock) |
-| `src/components/` | `SourceInput`, `GifInfoPanel`, `CropEditor`, `FramePreview` (canvas), `ResultCard` |
+| `src/components/` | `SourceInput`, `GifInfoPanel`, `CropEditor`, `FramePreview` (canvas), `TimelineStrip`, `TimeRangeFields`, `ResultCard` |
 
 Everything except `render.ts` is plain typed-array code and is covered by tests. `render.ts` and the UI were exercised end to end in
 headless Firefox (real link and file loading, crop dragging, conversion, and pixel checks of the output).
