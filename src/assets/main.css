@@ -439,6 +439,66 @@ progress {
   white-space: nowrap;
 }
 
+/* --- output size ------------------------------------------------------------------------------- */
+
+.size-select {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.size-label {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.size-hint {
+  /* its own flex item, so only the hint wraps when the row is full */
+  flex: 1 1 14em;
+}
+.segmented {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.segmented label {
+  position: relative;
+  cursor: pointer;
+}
+.segmented input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.segmented span {
+  display: block;
+  padding: 7px 11px;
+  font-variant-numeric: tabular-nums;
+  border-left: 1px solid var(--border);
+}
+.segmented label:first-child span {
+  border-left: 0;
+}
+.segmented label:hover span {
+  background: var(--accent-soft);
+}
+.segmented input:checked + span {
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.segmented input:focus-visible + span {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+}
+.segmented input:disabled,
+.segmented input:disabled + span {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 /* --- timeline ---------------------------------------------------------------------------------- */
 
 .timeline {
@@ -559,7 +619,7 @@ progress {
 }
 .swatches {
   display: grid;
-  grid-template-columns: repeat(2, 128px);
+  grid-template-columns: repeat(2, var(--s, 128px));
   gap: 8px;
   align-content: start;
 }

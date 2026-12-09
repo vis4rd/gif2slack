@@ -80,10 +80,10 @@ function expectFramesEqual(actual: Uint8ClampedArray[], expected: Uint8ClampedAr
   })
 }
 
-const input = (frames: Uint8ClampedArray[], delayMs = 40): EncodeInput => ({
+const input = (frames: Uint8ClampedArray[], delayMs = 40, size = SIZE): EncodeInput => ({
   frames,
   delaysMs: frames.map(() => delayMs),
-  size: SIZE,
+  size,
 })
 
 const disposals = (bytes: Uint8Array) => {
@@ -274,5 +274,32 @@ describe('fitToBudget', () => {
     // Unbounded, one gifenc quantize of 16 noisy frames takes 4–7 s *per trial*.
     expect(performance.now() - t0).toBeLessThan(10000)
     expect(r.bytes.length).toBeGreaterThan(0)
+  })
+})
+
+describe('output sizes', () => {
+  const SIZES = [128, 96, 80, 64, 48, 32]
+
+  it.each(SIZES)('%ipx: writes a valid square GIF under budget', (px) => {
+    const r = fitToBudget(input(busyFrames(60, px), 40, px), BUDGET)
+    const reader = new GifReader(r.bytes)
+    expect([reader.width, reader.height]).toEqual([px, px])
+    expect(r.overBudget).toBe(false)
+    expect(r.bytes.length).toBeLessThanOrEqual(BUDGET)
+    expect(r.durationMs).toBe(60 * 40)
+  })
+
+  it('smaller sizes fit at a better quality rung (more frames and colours)', () => {
+    const rung = (px: number) => fitToBudget(input(busyFrames(60, px), 40, px), BUDGET).rung
+    const at128 = rung(128)
+    expect(at128).toBeGreaterThan(0) // 128 px really needs reductions for this animation
+    expect(rung(64)).toBeLessThan(at128)
+    expect(rung(32)).toBeLessThanOrEqual(rung(64))
+  })
+
+  it('a tiny size keeps everything: full colours and every frame', () => {
+    const r = fitToBudget(input(busyFrames(30, 32), 40, 32), BUDGET)
+    expect(r.rung).toBe(0)
+    expect(r.frameCount).toBe(30)
   })
 })

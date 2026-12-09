@@ -16,7 +16,7 @@ export interface ConvertRequest {
   crop: Crop
   /** Frames to convert (inclusive indices). Earlier frames are still decoded, since later ones build on them. */
   range: FrameRange
-  /** Output side in pixels (128 for Slack). */
+  /** Output side in pixels (one of `OUT_SIZES`). */
   out: number
   /** Size target in bytes. */
   maxBytes: number
@@ -37,6 +37,8 @@ export interface FramesRequest {
 export type WorkerRequest = ConvertRequest | AnalyzeRequest | FramesRequest
 
 export interface ConvertReport {
+  /** Output side in pixels. */
+  size: number
   colors: number
   /** Frame-rate divisor that was applied (1 = every frame kept). */
   step: number

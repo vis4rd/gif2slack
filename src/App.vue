@@ -3,6 +3,7 @@ import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import CropEditor from './components/CropEditor.vue'
 import GifInfoPanel from './components/GifInfoPanel.vue'
 import ResultCard from './components/ResultCard.vue'
+import SizeSelect from './components/SizeSelect.vue'
 import SourceInput from './components/SourceInput.vue'
 import TimelineStrip from './components/TimelineStrip.vue'
 import TimeRangeFields from './components/TimeRangeFields.vue'
@@ -11,7 +12,7 @@ import { useFrames } from './composables/useFrames'
 import { useGifInfo } from './composables/useGifInfo'
 import { usePlayer } from './composables/usePlayer'
 import { useSource } from './composables/useSource'
-import { fitCrop, type Crop } from './lib/crop'
+import { DEFAULT_OUT, fitCrop, type Crop } from './lib/crop'
 import { buildTimeline, clampRange, fullRange, type FrameRange } from './lib/timeline'
 
 const { source, loading, progress, error, notice, loadUrl, loadFile, cancel } = useSource()
@@ -41,6 +42,7 @@ const player = usePlayer({
 
 const crop = ref<Crop>({ x: 0, y: 0, size: 128 })
 const name = ref('emoji')
+const outSize = ref<number>(DEFAULT_OUT)
 const resultCard = useTemplateRef('resultCard')
 
 const running = computed(() => status.value === 'running')
@@ -57,8 +59,8 @@ watch(source, (s) => {
   }
 })
 
-// A result always belongs to the framing and time range it was made with, so changing either discards it.
-watch([crop, range], () => {
+// A result always belongs to the framing, time range and size it was made with, so changing any discards it.
+watch([crop, range, outSize], () => {
   if (!running.value) reset()
 })
 
@@ -69,7 +71,7 @@ watch(result, async (r) => {
 })
 
 function makeEmoji() {
-  if (source.value) convert(source.value.bytes, crop.value, activeRange.value)
+  if (source.value) convert(source.value.bytes, crop.value, activeRange.value, outSize.value)
 }
 </script>
 
@@ -78,7 +80,7 @@ function makeEmoji() {
     <header>
       <h1>7tv2slack</h1>
       <p>
-        Turn a GIF link into a Slack emoji: 128 × 128 px, under 128 KB. Everything happens in your
+        Turn a GIF link into a Slack emoji: up to 128 × 128 px, under 128 KB. Everything happens in your
         browser, nothing is uploaded.
       </p>
     </header>
@@ -112,6 +114,7 @@ function makeEmoji() {
         :frame-count="sourceInfo.info.value?.frames ?? 0"
         :width="source.width"
         :height="source.height"
+        :out-size="outSize"
         :disabled="running"
         @toggle-play="player.toggle"
       >
@@ -145,6 +148,8 @@ function makeEmoji() {
         <button type="button" class="primary" :disabled="running" @click="makeEmoji">
           Make emoji
         </button>
+        <SizeSelect v-model="outSize" :disabled="running" />
+        <small v-if="!running" class="size-hint">px · smaller sizes leave room for more frames and colours</small>
         <template v-if="running">
           <progress :value="pct" max="100" :aria-label="stageLabel" />
           <span class="status" role="status">{{ stageLabel }}…</span>

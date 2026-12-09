@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  DEFAULT_OUT,
+  OUT_SIZES,
   clampCrop,
   fillCrop,
   fitCrop,
@@ -24,9 +26,25 @@ const DIMS: Array<[number, number]> = [
 ]
 
 describe('stage', () => {
-  it('adds a margin of half the longest side on every side', () => {
-    expect(stageBounds(800, 200)).toEqual({ x: -400, y: -400, w: 1600, h: 1000 })
-    expect(maxCropSize(800, 200)).toBe(1000)
+  it('adds a margin of a quarter of the longest side on every side', () => {
+    expect(stageBounds(100, 100)).toEqual({ x: -25, y: -25, w: 150, h: 150 })
+    expect(stageBounds(128, 128)).toEqual({ x: -32, y: -32, w: 192, h: 192 })
+    expect(maxCropSize(100, 100)).toBe(150)
+  })
+
+  it('is big enough for the whole GIF to fit as a square, however wide or tall it is', () => {
+    // 800×200: a quarter would be 200, but the 800 px "Fit" square needs (800 - 200) / 2 = 300,
+    // plus 5 % of 800 = 40 so its handles are not cut off by the edge of the stage
+    expect(stageBounds(800, 200)).toEqual({ x: -340, y: -340, w: 1480, h: 880 })
+    expect(maxCropSize(800, 200)).toBe(880)
+    for (const [w, h] of [[400, 150], [150, 400], [1, 400], [333, 111], [64, 63]] as const) {
+      expect(maxCropSize(w, h)).toBeGreaterThanOrEqual(Math.max(w, h) * 1.05)
+    }
+  })
+
+  it('is much tighter than before: the GIF fills two thirds of a square stage, not half', () => {
+    const b = stageBounds(300, 300)
+    expect(300 / b.w).toBeCloseTo(2 / 3)
   })
 
   it('never asks for a minimum crop bigger than the stage allows', () => {
@@ -58,17 +76,17 @@ describe('presets', () => {
 describe('clampCrop', () => {
   it('limits the size', () => {
     expect(clampCrop({ x: 0, y: 0, size: 1 }, 100, 100).size).toBe(16)
-    expect(clampCrop({ x: 0, y: 0, size: 1e6 }, 100, 100).size).toBe(200)
+    expect(clampCrop({ x: 0, y: 0, size: 1e6 }, 100, 100).size).toBe(150)
   })
 
   it('keeps the box inside the stage', () => {
     const c = clampCrop({ x: -5000, y: -5000, size: 100 }, 100, 100)
-    expect(c).toEqual({ x: -50, y: -50, size: 100 })
+    expect(c).toEqual({ x: -25, y: -25, size: 100 })
   })
 
   it('keeps at least 16px of overlap with the GIF so the emoji is never empty', () => {
-    // Big box: the stage edge (150) binds first.
-    expect(clampCrop({ x: 5000, y: 5000, size: 100 }, 100, 100)).toEqual({ x: 50, y: 50, size: 100 })
+    // Big box: the stage edge (125) binds first.
+    expect(clampCrop({ x: 5000, y: 5000, size: 100 }, 100, 100)).toEqual({ x: 25, y: 25, size: 100 })
     // Small box: the overlap rule binds (x ≤ w - 16).
     expect(clampCrop({ x: 5000, y: 5000, size: 20 }, 100, 100)).toEqual({ x: 84, y: 84, size: 20 })
     // ...and the far top-left corner of the margin is pulled back so the box still touches the image.
@@ -79,7 +97,7 @@ describe('clampCrop', () => {
 describe('move / zoom / resize', () => {
   it('moves and clamps', () => {
     expect(moveCrop({ x: 10, y: 10, size: 50 }, 5, -3, 100, 100)).toEqual({ x: 15, y: 7, size: 50 })
-    expect(moveCrop({ x: 10, y: 10, size: 50 }, 1e6, 0, 100, 100).x).toBe(84)
+    expect(moveCrop({ x: 10, y: 10, size: 50 }, 1e6, 0, 100, 100).x).toBe(75) // stage edge: 125 - 50
   })
 
   it('zooms about the centre', () => {
@@ -112,7 +130,11 @@ describe('move / zoom / resize', () => {
 
 describe('layout helpers', () => {
   it('stagePercent maps the crop onto the stage', () => {
-    expect(stagePercent(fitCrop(100, 100), 100, 100)).toEqual({ left: 25, top: 25, width: 50, height: 50 })
+    const p = stagePercent(fitCrop(100, 100), 100, 100) // stage is 150 wide, from -25 to 125
+    expect(p.left).toBeCloseTo(100 / 6)
+    expect(p.top).toBeCloseTo(100 / 6)
+    expect(p.width).toBeCloseTo(200 / 3)
+    expect(p.height).toBeCloseTo(200 / 3)
   })
 
   it('roundCrop makes integers and never returns size 0', () => {
@@ -126,5 +148,21 @@ describe('layout helpers', () => {
     expect(halvings(257, 128)).toBe(1)
     expect(halvings(1000, 128)).toBe(2)
     expect(halvings(4000, 128)).toBe(4)
+  })
+})
+
+describe('output sizes', () => {
+  it('offers Slack\'s 128 plus smaller square sizes, largest first', () => {
+    expect([...OUT_SIZES]).toEqual([128, 96, 80, 64, 48, 32])
+    expect(OUT_SIZES).toContain(DEFAULT_OUT)
+    expect(DEFAULT_OUT).toBe(128)
+  })
+
+  it('the number of 2x reductions depends on the chosen size', () => {
+    expect(halvings(256, 128)).toBe(0)
+    expect(halvings(256, 64)).toBe(1)
+    expect(halvings(256, 32)).toBe(2)
+    expect(halvings(100, 32)).toBe(1)
+    expect(halvings(60, 32)).toBe(0)
   })
 })

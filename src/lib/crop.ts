@@ -21,19 +21,32 @@ export type Corner = 'nw' | 'ne' | 'sw' | 'se'
 
 /** Smallest crop side we allow (source pixels), unless the GIF itself is tinier. */
 export const MIN_CROP = 16
-/** Slack emoji are 128×128. */
-export const OUT_SIZE = 128
+/**
+ * Output sizes offered in the UI (square, in px). Slack's own size is 128; the smaller ones trade
+ * sharpness for room: the same file size then holds more frames and colours.
+ */
+export const OUT_SIZES = [128, 96, 80, 64, 48, 32] as const
+export const DEFAULT_OUT: number = 128
 
 function clampTo(v: number, lo: number, hi: number): number {
   return hi < lo ? lo : Math.min(Math.max(v, lo), hi)
 }
 
+/** Overhang the crop may have on every side, as a fraction of the GIF's longest side. */
+const STAGE_MARGIN = 0.25
+/** Extra room around the "Fit" square so its corner handles aren't cut off by the stage edge. */
+const FIT_BREATHING_ROOM = 0.05
+
 /**
- * The area the crop editor shows: the GIF plus a margin of half its longest side on every side,
- * so a square can be dragged partly (or, for very wide GIFs, mostly) off the image.
+ * The area the crop editor shows: the GIF plus a margin on every side, so the square can be dragged
+ * partly off the image. The margin is a quarter of the longest side, or more if needed so that the
+ * "Fit" square (the GIF's longest side) fits inside with a little room to spare, which a very wide
+ * or tall GIF requires.
  */
 export function stageBounds(w: number, h: number): Rect {
-  const m = Math.round(Math.max(w, h) * 0.5)
+  const longest = Math.max(w, h)
+  const forFit = (longest - Math.min(w, h)) / 2 + longest * FIT_BREATHING_ROOM
+  const m = Math.ceil(Math.max(longest * STAGE_MARGIN, forFit))
   return { x: -m, y: -m, w: w + 2 * m, h: h + 2 * m }
 }
 

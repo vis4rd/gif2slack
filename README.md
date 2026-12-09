@@ -15,20 +15,22 @@ download of the GIF you asked for. There is no server, so it can be hosted on Gi
    Under the preview, drag the handles on the frame strip (or type exact start / end times in the *Time range* box)
    to use only part of the animation. Fewer frames means a higher frame rate and more colours fit in the size limit.
    Times snap to frame boundaries; the previews loop just the selected range.
-3. **Make emoji**, check the preview, download it, then add it in Slack under *Customize workspace → Emoji*.
+3. Choose an **output size** (128, 96, 80, 64, 48 or 32 px). Smaller sizes leave room for more frames and colours
+   within the file-size limit. Then **Make emoji**, check the preview, download it, then add it in Slack under *Customize workspace → Emoji*.
 
 If a host doesn't allow cross-origin downloads (CORS), the link can't be fetched from a web page. Save the GIF and drop
 the file instead. There is deliberately no CORS proxy: it would mean a server and a third party seeing your links.
 
 ## How it fits the size limit
 
-Output is always exactly 128 × 128. Larger crops are downscaled in 2× steps (avoids aliasing), smaller ones are smoothly
-upscaled. To reach the size target the encoder walks a quality ladder (`LADDER` in `src/lib/encode.ts`): fewer colours
+The output is always an exact square of the chosen size (128 × 128 by default; 96, 80, 64, 48 and 32 are offered too).
+Larger crops are downscaled in 2× steps (avoids aliasing), smaller ones are smoothly upscaled. To reach the size target the encoder walks a quality ladder (`LADDER` in `src/lib/encode.ts`): fewer colours
 first, then fewer frames (merging the dropped frames' delays so the animation keeps its duration), and binary-searches
 for the best rung that fits. Each trial encode also tries an inter-frame "unchanged pixels become transparent" variant
 and keeps the smaller file.
 
-Long or busy GIFs can't keep every frame under 128 KB; the result card tells you what was reduced.
+Long or busy GIFs can't keep every frame under 128 KB; the result card tells you what was reduced. A smaller output
+size or a shorter time range leaves more room, so more frames and colours survive.
 
 ## Development
 
@@ -54,7 +56,7 @@ npm run preview    # serve dist/ locally
 | `src/lib/timeline.ts` | Frame start times, time → frame lookup, looping playback, range snapping, which frames to render |
 | `src/lib/preview.ts` | How far to shrink the decoded preview frames to stay within a memory budget |
 | `src/composables/` | `useSource` (loading), `useConverter` (worker lifecycle), `useGifInfo` (info + colour count), `useFrames` (decoded preview frames), `usePlayer` (animation clock) |
-| `src/components/` | `SourceInput`, `GifInfoPanel`, `CropEditor`, `FramePreview` (canvas), `TimelineStrip`, `TimeRangeFields`, `ResultCard` |
+| `src/components/` | `SourceInput`, `GifInfoPanel`, `CropEditor`, `FramePreview` (canvas), `TimelineStrip`, `TimeRangeFields`, `SizeSelect`, `ResultCard` |
 
 Everything except `render.ts` is plain typed-array code and is covered by tests. `render.ts` and the UI were exercised end to end in
 headless Firefox (real link and file loading, crop dragging, conversion, and pixel checks of the output).

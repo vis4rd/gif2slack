@@ -14,6 +14,11 @@ const props = defineProps<{
   srcWidth: number
   srcHeight: number
   view: Rect
+  /**
+   * Draw at exactly this many pixels per side and let CSS scale the canvas to its box. Used to show
+   * the real output resolution enlarged; without it the canvas is drawn crisply at screen resolution.
+   */
+  pixels?: number
 }>()
 
 const canvas = ref<HTMLCanvasElement | null>(null)
@@ -33,8 +38,8 @@ watchPostEffect(() => {
   const el = canvas.value
   if (!el) return
   const dpr = Math.min(3, window.devicePixelRatio || 1)
-  const w = Math.max(1, Math.round(cssSize.value.w * dpr))
-  const h = Math.max(1, Math.round(cssSize.value.h * dpr))
+  const w = props.pixels ?? Math.max(1, Math.round(cssSize.value.w * dpr))
+  const h = props.pixels ?? Math.max(1, Math.round(cssSize.value.h * dpr))
   if (el.width !== w || el.height !== h) {
     el.width = w // resizing clears the canvas
     el.height = h

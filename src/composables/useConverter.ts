@@ -1,5 +1,5 @@
 import { onScopeDispose, ref, shallowRef } from 'vue'
-import { OUT_SIZE, type Crop } from '@/lib/crop'
+import { DEFAULT_OUT, type Crop } from '@/lib/crop'
 import type { FrameRange } from '@/lib/timeline'
 import {
   TARGET_BYTES,
@@ -43,7 +43,7 @@ export function useConverter() {
     status.value = 'error'
   }
 
-  function convert(data: Uint8Array, crop: Crop, range: FrameRange) {
+  function convert(data: Uint8Array, crop: Crop, range: FrameRange, out: number = DEFAULT_OUT) {
     stop()
     clearResult()
     error.value = null
@@ -77,7 +77,7 @@ export function useConverter() {
       data,
       crop: { x: crop.x, y: crop.y, size: crop.size },
       range: { first: range.first, last: range.last },
-      out: OUT_SIZE,
+      out,
       maxBytes: TARGET_BYTES,
     }
     try {

@@ -56,6 +56,7 @@ function run(req: ConvertRequest): void {
   )
 
   const report: ConvertReport = {
+    size: req.out,
     colors: fit.params.colors,
     // overall thinning: the size search's step times how many source frames each rendered frame stands for
     step: fit.params.step * (picked.indices.length > 0 ? (range.last - range.first + 1) / picked.indices.length : 1),

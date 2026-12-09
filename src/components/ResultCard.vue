@@ -39,9 +39,11 @@ const reductions = computed(() => {
     <h2 id="step3"><span class="step">3</span> Your emoji</h2>
 
     <div class="result-body">
-      <div class="swatches">
-        <div class="swatch light"><img :src="url" width="128" height="128" alt="Finished emoji, 128 pixels" /></div>
-        <div class="swatch dark"><img :src="url" width="128" height="128" alt="" /></div>
+      <div class="swatches" :style="{ '--s': `${report.size}px` }">
+        <div class="swatch light">
+          <img :src="url" :width="report.size" :height="report.size" :alt="`Finished emoji, ${report.size} pixels`" />
+        </div>
+        <div class="swatch dark"><img :src="url" :width="report.size" :height="report.size" alt="" /></div>
         <div class="mini">
           <div class="swatch light"><img :src="url" width="32" height="32" alt="" /></div>
           <div class="swatch dark"><img :src="url" width="32" height="32" alt="" /></div>

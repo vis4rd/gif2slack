@@ -3,7 +3,6 @@ import { computed, ref } from 'vue'
 import FramePreview from './FramePreview.vue'
 import type { FramesStatus } from '@/composables/useFrames'
 import {
-  OUT_SIZE,
   fillCrop,
   fitCrop,
   moveCrop,
@@ -28,11 +27,16 @@ const props = defineProps<{
   frameCount: number
   width: number
   height: number
+  /** Output side in px: the "Result" preview is drawn at exactly this size. */
+  outSize: number
   /** Lock the editor while a conversion is running. */
   disabled?: boolean
 }>()
 
 const emit = defineEmits<{ 'toggle-play': [] }>()
+
+/** The "Result" preview always occupies this many CSS pixels; smaller outputs are shown enlarged. */
+const PREVIEW_PX = 128
 
 const crop = defineModel<Crop>({ required: true })
 
@@ -176,7 +180,7 @@ const size = computed(() => Math.round(crop.value.size))
         <template v-else>Frame {{ shownFrame }} / {{ frameCount }}</template>
       </span>
       <span class="readout">
-        {{ size }} × {{ size }} px → {{ OUT_SIZE }} × {{ OUT_SIZE }}
+        {{ size }} × {{ size }} px → {{ outSize }} × {{ outSize }}
       </span>
     </div>
 
@@ -220,16 +224,17 @@ const size = computed(() => Math.round(crop.value.size))
       <div class="side">
         <div class="previews">
           <figure>
-            <div class="preview checker" :style="{ width: `${OUT_SIZE}px`, height: `${OUT_SIZE}px` }">
+            <div class="preview checker" :style="{ width: `${PREVIEW_PX}px`, height: `${PREVIEW_PX}px` }">
               <FramePreview
                 :bitmaps="bitmaps"
                 :index="index"
                 :src-width="width"
                 :src-height="height"
                 :view="cropView"
+                :pixels="outSize"
               />
             </div>
-            <figcaption>Result</figcaption>
+            <figcaption>Result · {{ outSize }} px</figcaption>
           </figure>
           <figure>
             <div class="preview checker" style="width: 32px; height: 32px">
