@@ -153,3 +153,80 @@ export function halvings(cropSize: number, out: number): number {
   }
   return n
 }
+
+// --- moving with snapping --------------------------------------------------------------------------
+
+/** How close (screen pixels) the square must come to a line before it jumps onto it. */
+export const SNAP_PX = 6
+/** How far (screen pixels) a drag may stray from a straight line and still count as "straight". */
+export const LOCK_PX = 10
+
+export interface Guides {
+  /** x positions (source pixels) of vertical lines the square is currently aligned with. */
+  x: number[]
+  /** y positions of horizontal lines. */
+  y: number[]
+}
+
+const EPS = 1e-6
+
+/** Shift one axis so that the square's start / middle / end land on the GIF's start / middle / end. */
+function snapAxis(start: number, size: number, extent: number, threshold: number) {
+  const points = [start, start + size / 2, start + size]
+  const targets = [0, extent / 2, extent]
+  let shift = 0
+  let best = Infinity
+  for (const p of points) {
+    for (const t of targets) {
+      const d = t - p
+      if (Math.abs(d) < best) {
+        best = Math.abs(d)
+        shift = d
+      }
+    }
+  }
+  if (best > threshold) return { shift: 0, guides: [] as number[] }
+  // every line the (shifted) square is now exactly on, e.g. both edges when it is as wide as the GIF
+  const guides = targets.filter((t) => points.some((p) => Math.abs(t - (p + shift)) < EPS))
+  return { shift, guides }
+}
+
+/**
+ * Magnetic edges while moving: if the square's left / centre / right (and top / middle / bottom) is
+ * within `threshold` source pixels of the GIF's left / centre / right (top / middle / bottom), shift
+ * it onto that line. Axes are independent. `skip` leaves an axis alone (used while it is locked).
+ */
+export function snapMove(
+  c: Crop,
+  w: number,
+  h: number,
+  threshold: number,
+  skip: { x?: boolean; y?: boolean } = {},
+): { crop: Crop; guides: Guides } {
+  const sx = skip.x ? { shift: 0, guides: [] as number[] } : snapAxis(c.x, c.size, w, threshold)
+  const sy = skip.y ? { shift: 0, guides: [] as number[] } : snapAxis(c.y, c.size, h, threshold)
+  return {
+    crop: { x: c.x + sx.shift, y: c.y + sy.shift, size: c.size },
+    guides: { x: sx.guides, y: sy.guides },
+  }
+}
+
+export type LockedAxis = 'horizontal' | 'vertical' | null
+
+/**
+ * Keep a nearly straight drag straight. `dx`, `dy` is how far the pointer has moved from where the
+ * drag started. Once it has gone further than `threshold` along one axis while straying no more than
+ * `threshold` along the other, the stray part is dropped and only the main axis moves. Stray further
+ * and the drag is free again.
+ */
+export function lockAxis(
+  dx: number,
+  dy: number,
+  threshold: number,
+): { dx: number; dy: number; axis: LockedAxis } {
+  const ax = Math.abs(dx)
+  const ay = Math.abs(dy)
+  if (ax > threshold && ay <= threshold) return { dx, dy: 0, axis: 'horizontal' }
+  if (ay > threshold && ax <= threshold) return { dx: 0, dy, axis: 'vertical' }
+  return { dx, dy, axis: null }
+}

@@ -6,11 +6,13 @@ import {
   fillCrop,
   fitCrop,
   halvings,
+  lockAxis,
   maxCropSize,
   minCropSize,
   moveCrop,
   resizeCrop,
   roundCrop,
+  snapMove,
   stageBounds,
   stagePercent,
   zoomCrop,
@@ -164,5 +166,108 @@ describe('output sizes', () => {
     expect(halvings(256, 32)).toBe(2)
     expect(halvings(100, 32)).toBe(1)
     expect(halvings(60, 32)).toBe(0)
+  })
+})
+
+describe('snapMove', () => {
+  const W = 100
+  const H = 100
+
+  it('jumps the left edge onto the GIF\'s left edge, but leaves an axis alone that has nothing close', () => {
+    const r = snapMove({ x: 3, y: 20, size: 40 }, W, H, 5)
+    expect(r.crop).toEqual({ x: 0, y: 20, size: 40 }) // y: nearest line is 10 away
+    expect(r.guides).toEqual({ x: [0], y: [] })
+  })
+
+  it('jumps the right edge onto the right edge', () => {
+    const r = snapMove({ x: 57, y: 20, size: 40 }, W, H, 5) // right edge 97 → 100
+    expect(r.crop.x).toBe(60)
+    expect(r.guides.x).toEqual([100])
+  })
+
+  it('jumps the centre onto the centre line, both ways', () => {
+    expect(snapMove({ x: 28, y: 20, size: 40 }, W, H, 5).crop.x).toBe(30) // centre 48 → 50
+    expect(snapMove({ x: 33, y: 20, size: 40 }, W, H, 5).crop.x).toBe(30) // centre 53 → 50
+    expect(snapMove({ x: 28, y: 20, size: 40 }, W, H, 5).guides.x).toEqual([50])
+  })
+
+  it('works on the vertical axis the same way (top, middle, bottom)', () => {
+    expect(snapMove({ x: 20, y: 4, size: 40 }, W, H, 5).crop.y).toBe(0)
+    expect(snapMove({ x: 20, y: 28, size: 40 }, W, H, 5).crop.y).toBe(30)
+    expect(snapMove({ x: 20, y: 58, size: 40 }, W, H, 5).crop.y).toBe(60)
+  })
+
+  it('snaps both axes at once', () => {
+    const r = snapMove({ x: 2, y: 59, size: 40 }, W, H, 5)
+    expect(r.crop).toEqual({ x: 0, y: 60, size: 40 })
+    expect(r.guides).toEqual({ x: [0], y: [100] })
+  })
+
+  it('picks the closest line when several are in reach', () => {
+    // left edge 1 from the left line; centre 21 from nothing: the 1 px move wins
+    const r = snapMove({ x: 1, y: 20, size: 40 }, W, H, 5)
+    expect(r.crop.x).toBe(0)
+  })
+
+  it('does nothing outside the threshold, and the threshold scales (zoom)', () => {
+    // a 20-wide square at x=6: its left edge is 6 from the left line; centre (16) and right edge (26) are far from any line
+    const c = { x: 6, y: 20, size: 20 }
+    expect(snapMove(c, W, H, 5).crop).toEqual(c)
+    expect(snapMove(c, W, H, 5).guides).toEqual({ x: [], y: [] })
+    expect(snapMove(c, W, H, 6).crop.x).toBe(0) // zoomed in: 6 screen px = 6 source px
+    expect(snapMove(c, W, H, 12).crop.x).toBe(0)
+    // zoomed out, 6 screen px can be 60 source px: the right edge (40) now reaches the centre line (50)
+    const far = { x: 30, y: 20, size: 10 }
+    expect(snapMove(far, W, H, 5).crop).toEqual(far)
+    expect(snapMove(far, W, H, 60).crop.x).toBe(40)
+  })
+
+  it('never changes the size, and leaves skipped axes alone', () => {
+    const c = { x: 3, y: 4, size: 40 }
+    expect(snapMove(c, W, H, 5).crop.size).toBe(40)
+    expect(snapMove(c, W, H, 5, { x: true }).crop).toEqual({ x: 3, y: 0, size: 40 })
+    expect(snapMove(c, W, H, 5, { y: true }).crop).toEqual({ x: 0, y: 4, size: 40 })
+    expect(snapMove(c, W, H, 5, { x: true, y: true })).toEqual({ crop: c, guides: { x: [], y: [] } })
+  })
+
+  it('shows every line the square is exactly on: a "Fit" square lines up with both edges and the centre', () => {
+    // 400×150 GIF, Fit square: 400 wide starting at x=0, centred vertically
+    const fit = fitCrop(400, 150)
+    const r = snapMove(fit, 400, 150, 5)
+    expect(r.crop).toEqual(fit)
+    expect(r.guides.x).toEqual([0, 200, 400])
+    expect(r.guides.y).toEqual([75]) // the square's middle is on the GIF's middle line
+  })
+})
+
+describe('lockAxis', () => {
+  const T = 10
+
+  it('leaves small movements alone, so a drag can start in any direction', () => {
+    expect(lockAxis(4, 3, T)).toEqual({ dx: 4, dy: 3, axis: null })
+    expect(lockAxis(10, 9, T)).toEqual({ dx: 10, dy: 9, axis: null }) // not yet further than the threshold
+    expect(lockAxis(0, 0, T)).toEqual({ dx: 0, dy: 0, axis: null })
+  })
+
+  it('locks a nearly horizontal drag to the horizontal axis', () => {
+    expect(lockAxis(50, 6, T)).toEqual({ dx: 50, dy: 0, axis: 'horizontal' })
+    expect(lockAxis(-50, -6, T)).toEqual({ dx: -50, dy: 0, axis: 'horizontal' })
+    expect(lockAxis(11, 9, T)).toEqual({ dx: 11, dy: 0, axis: 'horizontal' })
+    expect(lockAxis(50, 10, T)).toEqual({ dx: 50, dy: 0, axis: 'horizontal' }) // exactly at the limit still counts
+  })
+
+  it('locks a nearly vertical drag to the vertical axis', () => {
+    expect(lockAxis(6, -50, T)).toEqual({ dx: 0, dy: -50, axis: 'vertical' })
+    expect(lockAxis(-3, 80, T)).toEqual({ dx: 0, dy: 80, axis: 'vertical' })
+  })
+
+  it('lets go once the drag strays further than the threshold', () => {
+    expect(lockAxis(50, 11, T)).toEqual({ dx: 50, dy: 11, axis: null })
+    expect(lockAxis(11, 50, T)).toEqual({ dx: 11, dy: 50, axis: null })
+  })
+
+  it('diagonal drags are never locked', () => {
+    expect(lockAxis(40, 40, T)).toEqual({ dx: 40, dy: 40, axis: null })
+    expect(lockAxis(-40, 25, T)).toEqual({ dx: -40, dy: 25, axis: null })
   })
 })

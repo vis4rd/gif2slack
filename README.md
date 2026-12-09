@@ -9,6 +9,9 @@ download of the GIF you asked for. There is no server, so it can be hosted on Gi
 1. **Pick a GIF**: paste a direct `.gif` link, a 7TV emote page (`7tv.app/emotes/<id>`) or a Giphy page link, or drop /
    paste / browse a file.
 2. **Frame it**: drag the square, drag a corner to resize, scroll (or `+` / `-`) to zoom, arrow keys to nudge.
+   While you move the square it snaps onto the GIF's edges and centre lines (pink guide lines show which), a nearly
+   straight drag stays straight, and a dashed "ghost" marks where the square started until you let go. Both helpers
+   have a switch on the stage, and holding Alt or Ctrl while dragging turns them off.
    The square may hang over the edge of the GIF; the part outside becomes transparent. **Fit** shows the whole GIF
    (letterboxed), **Fill** crops to the largest centred square.
    The panel above the editor shows the original GIF's resolution, frames, duration, frame rate, colour count and file size.

@@ -3,16 +3,22 @@ import { computed, ref } from 'vue'
 import FramePreview from './FramePreview.vue'
 import type { FramesStatus } from '@/composables/useFrames'
 import {
+  LOCK_PX,
+  SNAP_PX,
   fillCrop,
   fitCrop,
+  lockAxis,
   moveCrop,
   resizeCrop,
+  snapMove,
   stageBounds,
   stagePercent,
   zoomCrop,
   clampCrop,
   type Corner,
   type Crop,
+  type Guides,
+  type LockedAxis,
   type Rect,
 } from '@/lib/crop'
 
@@ -54,10 +60,15 @@ const gifOutlineStyle = computed(() => {
     height: `${(props.height / b.h) * 100}%`,
   }
 })
-const boxStyle = computed(() => {
-  const p = stagePercent(crop.value, props.width, props.height)
+/** A square (in source pixels) as CSS percentages of the stage. */
+function percentStyle(c: Crop) {
+  const p = stagePercent(c, props.width, props.height)
   return { left: `${p.left}%`, top: `${p.top}%`, width: `${p.width}%`, height: `${p.height}%` }
-})
+}
+const boxStyle = computed(() => percentStyle(crop.value))
+/** A position in source pixels as a CSS percentage of the stage's width / height. */
+const pctX = (x: number) => `${((x - bounds.value.x) / bounds.value.w) * 100}%`
+const pctY = (y: number) => `${((y - bounds.value.y) / bounds.value.h) * 100}%`
 
 /** The part of the GIF the result will contain (what the preview canvases show). */
 const cropView = computed<Rect>(() => ({
@@ -75,6 +86,23 @@ type Drag =
   | { kind: 'resize'; corner: Corner; start: Crop; id: number }
 let drag: Drag | null = null
 
+// Help while moving the square. Both can be switched off with the chips on the stage, and holding Alt
+// or Ctrl during a drag turns them off for that drag.
+const snapEdges = ref(true)
+const lockStraight = ref(true)
+/** Where the square was when the current move began: drawn as a dashed "ghost" until you let go. */
+const ghost = ref<Crop | null>(null)
+/** The lines the square has snapped onto right now. */
+const guides = ref<Guides>({ x: [], y: [] })
+/** The straight line the move is locked to (through the ghost's centre). */
+const axisLine = ref<{ orientation: 'horizontal' | 'vertical'; at: number } | null>(null)
+
+function clearDragFeedback() {
+  ghost.value = null
+  guides.value = { x: [], y: [] }
+  axisLine.value = null
+}
+
 /** Source pixels per CSS pixel of the stage. */
 const worldPerPx = () => bounds.value.w / stage.value!.getBoundingClientRect().width
 
@@ -88,6 +116,7 @@ function startMove(ev: PointerEvent) {
   if (props.disabled) return
   ;(ev.currentTarget as HTMLElement).setPointerCapture(ev.pointerId)
   drag = { kind: 'move', start: { ...crop.value }, x: ev.clientX, y: ev.clientY, id: ev.pointerId }
+  ghost.value = { ...crop.value }
 }
 
 function startResize(ev: PointerEvent, corner: Corner) {
@@ -100,15 +129,40 @@ function onPointerMove(ev: PointerEvent) {
   if (!drag || ev.pointerId !== drag.id) return
   if (drag.kind === 'move') {
     const k = worldPerPx()
-    crop.value = clampCrop(
+    const free = ev.altKey || ev.ctrlKey // move exactly where the pointer goes
+    const straight = lockStraight.value && !free
+      ? lockAxis(ev.clientX - drag.x, ev.clientY - drag.y, LOCK_PX)
+      : { dx: ev.clientX - drag.x, dy: ev.clientY - drag.y, axis: null as LockedAxis }
+    let next = clampCrop(
       {
-        x: drag.start.x + (ev.clientX - drag.x) * k,
-        y: drag.start.y + (ev.clientY - drag.y) * k,
+        x: drag.start.x + straight.dx * k,
+        y: drag.start.y + straight.dy * k,
         size: drag.start.size,
       },
       props.width,
       props.height,
     )
+    let lines: Guides = { x: [], y: [] }
+    if (snapEdges.value && !free) {
+      // the axis the square is locked along may move; the other one stays where it started
+      const s = snapMove(next, props.width, props.height, SNAP_PX * k, {
+        x: straight.axis === 'vertical',
+        y: straight.axis === 'horizontal',
+      })
+      next = clampCrop(s.crop, props.width, props.height)
+      lines = s.guides
+    }
+    crop.value = next
+    guides.value = lines
+    axisLine.value = straight.axis
+      ? {
+          orientation: straight.axis,
+          at:
+            straight.axis === 'horizontal'
+              ? drag.start.y + drag.start.size / 2
+              : drag.start.x + drag.start.size / 2,
+        }
+      : null
   } else {
     const p = toWorld(ev.clientX, ev.clientY)
     crop.value = resizeCrop(drag.start, drag.corner, p.x, p.y, props.width, props.height)
@@ -116,7 +170,10 @@ function onPointerMove(ev: PointerEvent) {
 }
 
 function endDrag(ev: PointerEvent) {
-  if (drag && ev.pointerId === drag.id) drag = null
+  if (drag && ev.pointerId === drag.id) {
+    drag = null
+    clearDragFeedback()
+  }
 }
 
 function onWheel(ev: WheelEvent) {
@@ -197,6 +254,15 @@ const size = computed(() => Math.round(crop.value.size))
           />
           <div class="stage-outline" :style="gifOutlineStyle" />
           <p v-if="!bitmaps.length && framesStatus !== 'failed'" class="stage-note">Decoding frames…</p>
+          <div v-if="ghost" class="ghost-box" :style="percentStyle(ghost)" />
+          <div v-for="x in guides.x" :key="`gx${x}`" class="guide v" :style="{ left: pctX(x) }" />
+          <div v-for="y in guides.y" :key="`gy${y}`" class="guide h" :style="{ top: pctY(y) }" />
+          <div
+            v-if="axisLine"
+            class="axis-line"
+            :class="axisLine.orientation"
+            :style="axisLine.orientation === 'horizontal' ? { top: pctY(axisLine.at) } : { left: pctX(axisLine.at) }"
+          />
           <div
             class="crop-box"
             :style="boxStyle"
@@ -216,6 +282,16 @@ const size = computed(() => Math.round(crop.value.size))
               :class="c"
               @pointerdown.stop.prevent="startResize($event, c)"
             />
+          </div>
+          <div class="stage-toggles">
+            <label class="chip" title="Snap the square to the GIF's edges and centre lines while you move it. Hold Alt or Ctrl to move freely.">
+              <input v-model="snapEdges" type="checkbox" :disabled="disabled" />
+              <span>Snap to edges</span>
+            </label>
+            <label class="chip" title="Keep the square moving straight along one axis when you drag nearly straight. Hold Alt or Ctrl to move freely.">
+              <input v-model="lockStraight" type="checkbox" :disabled="disabled" />
+              <span>Axis lock</span>
+            </label>
           </div>
         </div>
         <slot name="under-stage" />
