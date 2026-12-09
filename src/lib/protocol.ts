@@ -5,7 +5,7 @@ export const SLACK_MAX_BYTES = 128 * 1024
 /** What we aim for, leaving Slack some headroom. */
 export const TARGET_BYTES = 120 * 1024
 
-/** Messages between the UI thread and `convert.worker.ts`. One worker per conversion. */
+/** Messages between the UI thread and `gif.worker.ts`. One worker instance per task. */
 
 export interface ConvertRequest {
   type: 'convert'
@@ -18,6 +18,14 @@ export interface ConvertRequest {
   /** Size target in bytes. */
   maxBytes: number
 }
+
+/** Count the distinct colours of a GIF (see `countColors`). */
+export interface AnalyzeRequest {
+  type: 'analyze'
+  data: Uint8Array
+}
+
+export type WorkerRequest = ConvertRequest | AnalyzeRequest
 
 export interface ConvertReport {
   colors: number
@@ -40,4 +48,5 @@ export type ProgressStage = 'render' | 'encode'
 export type WorkerResponse =
   | { type: 'progress'; stage: ProgressStage; pct: number }
   | { type: 'done'; bytes: Uint8Array; report: ConvertReport }
+  | { type: 'colors'; count: number; approximate: boolean; transparent: boolean }
   | { type: 'error'; message: string }

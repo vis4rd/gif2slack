@@ -1,11 +1,20 @@
 import { GifDecoder } from './decode'
 import { fitToBudget } from './encode'
+import { countColors } from './gifinfo'
 import { createRenderer } from './render'
-import type { ConvertReport, ConvertRequest, WorkerResponse } from './protocol'
+import type {
+  AnalyzeRequest,
+  ConvertReport,
+  ConvertRequest,
+  WorkerRequest,
+  WorkerResponse,
+} from './protocol'
 
 /**
- * Whole conversion, off the UI thread: decode → crop/resample every frame → search for the best
- * quality that fits the size budget. Cancelling = the UI terminates this worker.
+ * Heavy GIF work, off the UI thread. One worker instance handles one task:
+ *  - `convert`: decode → crop/resample every frame → search for the best quality that fits the
+ *    size budget. Cancelling = the UI terminates the worker.
+ *  - `analyze`: count the distinct colours of a GIF.
  */
 
 /** Source GIFs with more frames than this are evenly thinned before rendering (memory/time bound). */
@@ -55,9 +64,14 @@ function run(req: ConvertRequest): void {
   post({ type: 'done', bytes: fit.bytes, report }, [fit.bytes.buffer])
 }
 
-self.onmessage = (ev: MessageEvent<ConvertRequest>) => {
+function analyze(req: AnalyzeRequest): void {
+  post({ type: 'colors', ...countColors(req.data) })
+}
+
+self.onmessage = (ev: MessageEvent<WorkerRequest>) => {
   try {
-    run(ev.data)
+    if (ev.data.type === 'analyze') analyze(ev.data)
+    else run(ev.data)
   } catch (e) {
     post({ type: 'error', message: e instanceof Error ? e.message : String(e) })
   }

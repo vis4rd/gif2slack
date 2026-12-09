@@ -50,7 +50,7 @@ export function useConverter() {
     stage.value = 'render'
     pct.value = 0
 
-    const w = (worker = new Worker(new URL('../lib/convert.worker.ts', import.meta.url), {
+    const w = (worker = new Worker(new URL('../lib/gif.worker.ts', import.meta.url), {
       type: 'module',
     }))
     w.onmessage = (ev: MessageEvent<WorkerResponse>) => {
@@ -60,7 +60,7 @@ export function useConverter() {
         pct.value = msg.pct
       } else if (msg.type === 'error') {
         fail(msg.message)
-      } else {
+      } else if (msg.type === 'done') {
         const blob = new Blob([msg.bytes as Uint8Array<ArrayBuffer>], { type: 'image/gif' })
         result.value = { blobUrl: URL.createObjectURL(blob), bytes: msg.bytes.length, report: msg.report }
         status.value = 'done'

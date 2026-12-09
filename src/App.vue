@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import CropEditor from './components/CropEditor.vue'
+import GifInfoPanel from './components/GifInfoPanel.vue'
 import ResultCard from './components/ResultCard.vue'
 import SourceInput from './components/SourceInput.vue'
 import { useConverter } from './composables/useConverter'
+import { useGifInfo } from './composables/useGifInfo'
 import { useSource } from './composables/useSource'
 import { fitCrop, type Crop } from './lib/crop'
 
 const { source, loading, progress, error, notice, loadUrl, loadFile, cancel } = useSource()
 const { status, stage, pct, result, error: convertError, convert, reset } = useConverter()
+const sourceInfo = useGifInfo(() => source.value?.bytes)
 
 const crop = ref<Crop>({ x: 0, y: 0, size: 128 })
 const name = ref('emoji')
@@ -66,6 +69,13 @@ function makeEmoji() {
 
     <section v-if="source" class="card" aria-labelledby="step2">
       <h2 id="step2"><span class="step">2</span> Frame it</h2>
+      <GifInfoPanel
+        title="Original"
+        :info="sourceInfo.info.value"
+        :colors="sourceInfo.colors.value"
+        :colors-status="sourceInfo.colorsStatus.value"
+        :error="sourceInfo.error.value"
+      />
       <CropEditor
         v-model="crop"
         :src="source.blobUrl"

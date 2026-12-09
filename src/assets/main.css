@@ -212,6 +212,75 @@ progress {
   accent-color: var(--accent);
 }
 
+/* --- gif info panel -------------------------------------------------------------------------- */
+
+.info {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.info-title {
+  margin: 0 0 6px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.info dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  gap: 8px 12px;
+}
+.info dt {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.info dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.info .note {
+  display: block;
+  font-weight: 400;
+}
+
+/*
+ * Wide screens: the panel leaves the card and sits beside it, on the right. It is absolutely
+ * positioned, so it takes no space in the layout and the main column stays exactly centred.
+ * 1260px = card (760) + 2 × (panel 220 + gap 16 + page margin) so it never causes a horizontal scroll.
+ */
+.card {
+  position: relative; /* anchor for the side panel */
+}
+@media (min-width: 1260px) {
+  .info {
+    position: absolute;
+    top: 0;
+    left: calc(100% + 16px);
+    width: 220px;
+    background: var(--card);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+  }
+  .info dl {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .info dl > div {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+  }
+  .info dd {
+    text-align: right;
+  }
+}
+
 /* --- crop editor ---------------------------------------------------------------------------- */
 
 .checker {
