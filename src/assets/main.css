@@ -324,10 +324,16 @@ progress {
   gap: 8px;
   align-content: start;
 }
+/*
+ * The column beside the stage is as wide as its previews and no wider: long text inside it (the
+ * frame-limit note) must wrap instead of widening the column until it no longer fits beside the stage.
+ */
 .side {
   display: grid;
   gap: 16px;
   align-content: start;
+  flex: 0 0 auto;
+  width: min-content;
 }
 .stage {
   position: relative;
@@ -414,6 +420,7 @@ progress {
 .previews figcaption {
   font-size: 0.78rem;
   color: var(--muted);
+  white-space: nowrap;
 }
 .preview {
   box-sizing: content-box; /* the canvas inside is exactly the stated size (128 px = the real emoji size) */

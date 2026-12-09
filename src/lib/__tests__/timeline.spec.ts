@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { MAX_OUTPUT_FRAMES } from '../limits'
 import {
   buildTimeline,
   clampRange,
@@ -229,5 +230,27 @@ describe('pickOutputFrames', () => {
         expect(sum(picked.delaysMs)).toBe(sum(lens.slice(range.first, range.last + 1)))
       }
     }
+  })
+})
+
+describe('the Slack frame limit', () => {
+  it('is 50 frames', () => {
+    expect(MAX_OUTPUT_FRAMES).toBe(50)
+  })
+
+  it('pickOutputFrames never returns more than the limit, however long the range', () => {
+    for (const m of [1, 49, 50, 51, 99, 158, 600, 2000]) {
+      const delays = Array.from({ length: m }, () => 40)
+      const { indices, delaysMs } = pickOutputFrames(delays, fullRange(m), MAX_OUTPUT_FRAMES)
+      expect(indices.length).toBe(Math.min(m, MAX_OUTPUT_FRAMES))
+      expect(delaysMs.reduce((a, b) => a + b, 0)).toBe(m * 40)
+    }
+  })
+
+  it('spreads the kept frames evenly: 60 frames keep 50, not 30', () => {
+    const { indices } = pickOutputFrames(Array.from({ length: 60 }, () => 40), fullRange(60), MAX_OUTPUT_FRAMES)
+    expect(indices).toHaveLength(50)
+    const gaps = indices.slice(1).map((f, i) => f - indices[i]!)
+    expect(Math.max(...gaps)).toBeLessThanOrEqual(2)
   })
 })

@@ -24,12 +24,17 @@ the file instead. There is deliberately no CORS proxy: it would mean a server an
 ## How it fits the size limit
 
 The output is always an exact square of the chosen size (128 × 128 by default; 96, 80, 64, 48 and 32 are offered too).
-Larger crops are downscaled in 2× steps (avoids aliasing), smaller ones are smoothly upscaled. To reach the size target the encoder walks a quality ladder (`LADDER` in `src/lib/encode.ts`): fewer colours
-first, then fewer frames (merging the dropped frames' delays so the animation keeps its duration), and binary-searches
-for the best rung that fits. Each trial encode also tries an inter-frame "unchanged pixels become transparent" variant
-and keeps the smaller file.
+Larger crops are downscaled in 2× steps (avoids aliasing), smaller ones are smoothly upscaled.
 
-Long or busy GIFs can't keep every frame under 128 KB; the result card tells you what was reduced. A smaller output
+Slack allows at most **50 frames** per emoji, so a longer selection is thinned to 50 frames spread evenly over it (the
+dropped frames' delays are added to the frame before, so the animation keeps its duration). To reach the size target the
+encoder then tries each palette size from 256 down to 16 colours and, for each, binary-searches the largest number of
+frames that still fits in 120 KB. Of those combinations it keeps the one that scores best (`qualityCost` in
+`src/lib/encode.ts`): smooth motion counts for more than a big palette, and a palette below about 24 colours is only
+chosen when it rescues the frame rate. Each trial encode also tries an inter-frame "unchanged pixels become
+transparent" variant and keeps the smaller file.
+
+Long or busy GIFs can't keep every frame under the limits; the result card tells you what was reduced. A smaller output
 size or a shorter time range leaves more room, so more frames and colours survive.
 
 ## Development

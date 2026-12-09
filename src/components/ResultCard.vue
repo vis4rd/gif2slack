@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { sanitizeEmojiName } from '@/lib/url'
-import { SLACK_MAX_BYTES, TARGET_BYTES, type ConvertReport } from '@/lib/protocol'
+import { MAX_OUTPUT_FRAMES, SLACK_MAX_BYTES, TARGET_BYTES, type ConvertReport } from '@/lib/protocol'
 
 const props = defineProps<{
   url: string
@@ -24,7 +24,7 @@ const filename = computed(() => `${sanitizeEmojiName(name.value)}.gif`)
 const reductions = computed(() => {
   const r = props.report
   const parts: string[] = []
-  if (r.step > 1) {
+  if (r.frames < r.sourceFrames) {
     parts.push(
       `kept ${r.frames} of ${r.sourceFrames} frames (about ${Math.max(1, Math.round(r.fps))} fps)`,
     )
@@ -32,6 +32,8 @@ const reductions = computed(() => {
   if (r.colors < 256) parts.push(`${r.colors} colours`)
   return parts
 })
+/** Slack's own frame limit applied (the selection had more frames than an emoji may have). */
+const frameLimited = computed(() => props.report.sourceFrames > MAX_OUTPUT_FRAMES)
 </script>
 
 <template>
@@ -65,8 +67,9 @@ const reductions = computed(() => {
         </p>
         <p v-else-if="reductions.length" class="hint">
           To fit: {{ reductions.join(' and ') }}.
-          <template v-if="report.step >= 3">
-            Long or busy GIFs lose frames to fit the limit; a shorter clip keeps more of them.
+          <template v-if="frameLimited">Slack allows at most {{ MAX_OUTPUT_FRAMES }} frames per emoji.</template>
+          <template v-if="report.frames < report.sourceFrames">
+            A shorter time range keeps more of the frames.
           </template>
         </p>
         <p v-else class="hint">Full quality: nothing had to be reduced.</p>

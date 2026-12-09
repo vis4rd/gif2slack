@@ -1,39 +1,8 @@
 import { GIFEncoder, applyPalette, quantize, type Palette, type PaletteFormat } from 'gifenc'
+import { fullRange, pickOutputFrames } from './timeline'
 
-/** One quality setting: palette size and frame-rate divisor (keep every `step`-th frame). */
-export interface EncodeParams {
-  colors: number
-  step: number
-}
-
-/**
- * Quality ladder, best first. The size search walks this: colours drop first (cheap visually),
- * then frame rate. The last rungs are an emergency brake for very long or very busy GIFs.
- */
-export const LADDER: readonly EncodeParams[] = [
-  // Full frame rate, shrinking palette. Emoji are shown at 20–32 px in chat, where a small palette
-  // is hardly visible but a choppy animation is.
-  { colors: 256, step: 1 },
-  { colors: 192, step: 1 },
-  { colors: 128, step: 1 },
-  { colors: 96, step: 1 },
-  { colors: 64, step: 1 },
-  { colors: 48, step: 1 },
-  { colors: 32, step: 1 },
-  // Then halve the frame rate, then thirds, quarters…
-  { colors: 64, step: 2 },
-  { colors: 48, step: 2 },
-  { colors: 32, step: 2 },
-  { colors: 24, step: 2 },
-  { colors: 32, step: 3 },
-  { colors: 24, step: 3 },
-  { colors: 16, step: 3 },
-  { colors: 24, step: 4 },
-  { colors: 16, step: 4 },
-  // Emergency brake for very long or very busy GIFs.
-  { colors: 16, step: 6 },
-  { colors: 16, step: 8 },
-]
+/** Palette sizes the size search tries, best first. */
+export const COLOR_STEPS: readonly number[] = [256, 192, 128, 96, 64, 48, 32, 24, 16]
 
 export interface EncodeInput {
   /** `size × size` RGBA frames, alpha already 0 or 255. Each must own its whole buffer. */
@@ -53,10 +22,16 @@ export interface EncodeOptions {
   diff?: boolean
 }
 
+/** One quality setting: palette size and how many of the input frames to keep. */
+export interface EncodeParams {
+  colors: number
+  frames: number
+}
+
 export interface EncodeResult {
   bytes: Uint8Array
   params: EncodeParams
-  /** Frames actually written (after decimation). */
+  /** Frames actually written. */
   frameCount: number
   /** Total duration as stored in the file (ms). */
   durationMs: number
@@ -81,12 +56,12 @@ export function hasTransparency(frames: Uint8ClampedArray[]): boolean {
 }
 
 /** Opaque pixels of evenly spaced frames, as a standalone RGBA array (gifenc ignores byteOffset). */
-function sampleOpaquePixels(frames: Uint8ClampedArray[], picks: number[]): Uint8Array {
-  const count = Math.min(picks.length, PALETTE_SAMPLE_FRAMES)
+function sampleOpaquePixels(frames: Uint8ClampedArray[]): Uint8Array {
+  const count = Math.min(frames.length, PALETTE_SAMPLE_FRAMES)
   const out = new Uint8Array(count * frames[0]!.length)
   let n = 0
   for (let s = 0; s < count; s++) {
-    const f = frames[picks[Math.floor((s * picks.length) / count)]!]!
+    const f = frames[Math.floor((s * frames.length) / count)]!
     for (let i = 0; i < f.length; i += 4) {
       if (f[i + 3] === 0) continue
       out[n++] = f[i]!
@@ -125,27 +100,64 @@ function indexFrame(
   return index
 }
 
-interface Prepared {
-  size: number
+/**
+ * Every input frame mapped onto one shared palette of (up to) `colors` entries. This is the
+ * expensive half of encoding (quantizing + indexing); writing a GIF with any number of frames from
+ * it is cheap, which is what lets the size search try many frame counts per palette.
+ */
+export interface Palettized {
+  /** The requested palette size (the palette may hold fewer entries). */
+  colors: number
+  /** Palette entries plus, at the end, the spare entry. */
   palette: Palette
-  colorDepth: number
   /** Index meaning "transparent" (and, in diff mode, "unchanged"). */
   spare: number
+  /** LZW code size: gifenc defaults to 8 bits, which wastes space on small palettes. */
+  colorDepth: number
+  /** One index array per input frame. */
+  indexed: Uint8Array[]
+  /** Whether each frame has transparent pixels. */
+  transparent: boolean[]
+}
+
+export function palettize(input: EncodeInput, colors: number): Palettized {
+  // One palette for the whole animation, from opaque pixels only (alpha is handled separately, so
+  // we never need gifenc's 4-bit-per-channel rgba mode). One extra index, `spare`, is appended
+  // after quantizing: it means "transparent" and, with the diff optimisation, "unchanged".
+  const pixels = sampleOpaquePixels(input.frames)
+  const format = pickFormat(pixels)
+  const base: Palette =
+    pixels.length > 0 ? quantize(pixels, Math.max(1, colors - 1), { format }) : [[0, 0, 0]]
+  const spare = base.length
+  const palette: Palette = [...base, [0, 0, 0]]
+  const indexed = input.frames.map((f) => indexFrame(f, base, format, spare))
+  return {
+    colors,
+    palette,
+    spare,
+    colorDepth: Math.max(2, Math.ceil(Math.log2(palette.length))),
+    indexed,
+    transparent: indexed.map((ix) => ix.includes(spare)),
+  }
+}
+
+interface Selection {
   indexed: Uint8Array[]
   /** Merged delay per written frame, ms. */
   delays: number[]
   anyTransparent: boolean
 }
 
-function writeGif(p: Prepared, diff: boolean): Uint8Array {
-  const { indexed, spare, size } = p
+function writeGif(pal: Palettized, size: number, sel: Selection, diff: boolean): Uint8Array {
+  const { indexed } = sel
+  const { spare } = pal
   const last = indexed.length - 1
 
   // "Leave in place" can't turn a visible pixel transparent again. Where a frame needs that, the
   // frame before it is disposed to background so the frame can be drawn in full on a clean canvas.
   const needsWipe = indexed.map(
     (cur, j) =>
-      diff && p.anyTransparent && j > 0 && cur.some((v, i) => v === spare && indexed[j - 1]![i] !== spare),
+      diff && sel.anyTransparent && j > 0 && cur.some((v, i) => v === spare && indexed[j - 1]![i] !== spare),
   )
 
   const enc = GIFEncoder()
@@ -156,14 +168,14 @@ function writeGif(p: Prepared, diff: boolean): Uint8Array {
       out = cur.map((v, i) => (v === prev[i] ? spare : v))
     }
     // The last frame is wiped too, so the loop restarts on a clean canvas.
-    const dispose = diff ? (j === last || needsWipe[j + 1] ? 2 : 1) : p.anyTransparent ? 2 : -1
+    const dispose = diff ? (j === last || needsWipe[j + 1] ? 2 : 1) : sel.anyTransparent ? 2 : -1
 
     enc.writeFrame(out, size, size, {
-      palette: j === 0 ? p.palette : undefined,
-      delay: p.delays[j],
+      palette: j === 0 ? pal.palette : undefined,
+      delay: sel.delays[j],
       repeat: 0,
-      colorDepth: p.colorDepth,
-      transparent: diff || p.anyTransparent,
+      colorDepth: pal.colorDepth,
+      transparent: diff || sel.anyTransparent,
       transparentIndex: spare,
       dispose,
     })
@@ -172,116 +184,162 @@ function writeGif(p: Prepared, diff: boolean): Uint8Array {
   return enc.bytes()
 }
 
-/** Encode with one fixed setting. Keeps total duration: dropped frames' delays are merged. */
-export function encodeAttempt(
+/**
+ * Write a GIF with `frames` of the input frames, spread evenly. The dropped frames' delays are
+ * added to the frame before them, so the total duration is kept.
+ */
+export function writeSelection(
+  pal: Palettized,
   input: EncodeInput,
-  params: EncodeParams,
+  frames: number,
   options: EncodeOptions = {},
 ): EncodeResult {
-  const { frames, delaysMs, size } = input
-  const n = frames.length
-  const step = Math.max(1, params.step)
-
-  const kept: number[] = []
-  for (let i = 0; i < n; i += step) kept.push(i)
-
-  // One palette for the whole animation, from opaque pixels only (alpha is handled separately, so
-  // we never need gifenc's 4-bit-per-channel rgba mode). One extra index, `spare`, is appended
-  // after quantizing: it means "transparent" and, with the diff optimisation, "unchanged".
-  const pixels = sampleOpaquePixels(frames, kept)
-  const format = pickFormat(pixels)
-  const base: Palette =
-    pixels.length > 0 ? quantize(pixels, Math.max(1, params.colors - 1), { format }) : [[0, 0, 0]]
-  const spare = base.length
-  const palette: Palette = [...base, [0, 0, 0]]
-  const indexed = kept.map((i) => indexFrame(frames[i]!, base, format, spare))
-
-  const delays = kept.map((frameIndex) => {
-    let d = 0
-    for (let k = frameIndex; k < Math.min(frameIndex + step, n); k++) d += delaysMs[k]!
-    return d
-  })
-
-  const prepared: Prepared = {
-    size,
-    palette,
-    // LZW code size: gifenc defaults to 8 bits, which wastes space on small palettes.
-    colorDepth: Math.max(2, Math.ceil(Math.log2(palette.length))),
-    spare,
-    indexed,
-    delays,
-    anyTransparent: indexed.some((ix) => ix.includes(spare)),
+  const n = input.frames.length
+  const k = Math.min(n, Math.max(1, Math.round(frames)))
+  const picked = pickOutputFrames(input.delaysMs, fullRange(n), k)
+  const sel: Selection = {
+    indexed: picked.indices.map((i) => pal.indexed[i]!),
+    delays: picked.delaysMs,
+    anyTransparent: picked.indices.some((i) => pal.transparent[i]),
   }
 
   const variants = options.diff === undefined ? [false, true] : [options.diff]
   let bytes: Uint8Array | null = null
   for (const diff of variants) {
-    if (diff && kept.length < 2) continue // nothing to diff against
-    const candidate = writeGif(prepared, diff)
+    if (diff && k < 2) continue // nothing to diff against
+    const candidate = writeGif(pal, input.size, sel, diff)
     if (!bytes || candidate.length < bytes.length) bytes = candidate
   }
-  bytes ??= writeGif(prepared, false)
+  bytes ??= writeGif(pal, input.size, sel, false)
 
   return {
     bytes,
-    params,
-    frameCount: kept.length,
+    params: { colors: pal.colors, frames: k },
+    frameCount: k,
     // gifenc stores delays in whole 1/100 s
-    durationMs: delays.reduce((sum, d) => sum + Math.round(d / 10) * 10, 0),
-    transparent: prepared.anyTransparent,
+    durationMs: picked.delaysMs.reduce((sum, d) => sum + Math.round(d / 10) * 10, 0),
+    transparent: sel.anyTransparent,
   }
 }
 
+/** Encode with one fixed setting. */
+export function encodeAttempt(
+  input: EncodeInput,
+  params: EncodeParams,
+  options: EncodeOptions = {},
+): EncodeResult {
+  return writeSelection(palettize(input, params.colors), input, params.frames, options)
+}
+
+// --- choosing the setting --------------------------------------------------------------------------
+
+/** Frame rate that already looks smooth; going higher doesn't improve the score. */
+const SMOOTH_FPS = 20
+/** Palette size that already looks rich enough for a tiny emoji; going higher doesn't improve the score. */
+const RICH_COLORS = 48
+/** Below this the picture turns blotchy, so each further halving counts extra. */
+const POOR_COLORS = 24
+const POOR_COLORS_FACTOR = 1.5
+/** How much worse halving the frame rate is than halving the palette (below the thresholds above). */
+const MOTION_WEIGHT = 3
+
+/**
+ * Lower is better. Both frame rate and palette size are judged on a log scale (halving either is
+ * equally bad) and stop mattering once they are "good enough": above ~20 fps or ~48 colours more of
+ * either adds nothing. Choppy motion counts for more than a smaller palette, because emoji are shown
+ * tiny, where a palette is hardly noticeable but a slideshow is; but under 24 colours the picture
+ * degrades fast, so that is only chosen when it rescues the frame rate. Ties go to more frames, then
+ * colours.
+ */
+export function qualityCost(colors: number, frames: number, totalFrames: number, durationMs: number): number {
+  const fps = durationMs > 0 ? (frames * 1000) / durationMs : SMOOTH_FPS
+  const motion = Math.log(Math.max(1, SMOOTH_FPS / fps))
+  const colour = Math.log(Math.max(1, RICH_COLORS / colors)) * (colors < POOR_COLORS ? POOR_COLORS_FACTOR : 1)
+  const tieBreak = 0.02 * Math.log(totalFrames / frames) + 0.02 * Math.log(256 / colors)
+  return MOTION_WEIGHT * motion + colour + tieBreak
+}
+
 export interface FitResult extends EncodeResult {
-  /** Index into the ladder that was used. */
-  rung: number
-  /** True when even the smallest rung was over budget (the result is then the smallest one). */
+  /** Even one frame at the smallest palette was over budget (the result is then that single frame). */
   overBudget: boolean
   /** How many trial encodes were run. */
   attempts: number
 }
 
 /**
- * Find the best-looking ladder rung whose output is ≤ `maxBytes`: try the top rung first, then
- * binary-search (sizes shrink monotonically down the ladder, give or take noise).
+ * Find the best-looking GIF that is at most `maxBytes`. For each palette size, from richest to
+ * poorest, binary-search the largest number of frames that fits (fewer colours never need fewer
+ * frames, so each search starts where the last one ended), then keep the combination with the lowest
+ * {@link qualityCost}. The budget gets used up instead of being left to coarse quality steps.
  */
 export function fitToBudget(
   input: EncodeInput,
   maxBytes: number,
   onAttempt?: (attempts: number) => void,
-  ladder: readonly EncodeParams[] = LADDER,
   options: EncodeOptions = {},
 ): FitResult {
-  const cache = new Map<number, EncodeResult>()
+  const n = input.frames.length
+  const durationMs = input.delaysMs.reduce((sum, d) => sum + d, 0)
   let attempts = 0
-  const tryRung = (i: number): EncodeResult => {
-    let r = cache.get(i)
-    if (!r) {
-      r = encodeAttempt(input, ladder[i]!, options)
-      cache.set(i, r)
+  const fits = (r: EncodeResult) => r.bytes.length <= maxBytes
+
+  let best: EncodeResult | null = null
+  let bestCost = Infinity
+  let known = 1 // this many frames fit at the previous palette size, so they fit at this one too
+  let smallest: Palettized | null = null
+
+  for (const colors of COLOR_STEPS) {
+    // Even all frames at this palette size can't beat what we have: richer palettes were tried first.
+    if (best && qualityCost(colors, n, n, durationMs) >= bestCost) break
+
+    const pal = (smallest = palettize(input, colors))
+    const attempt = (k: number) => {
       attempts++ // not inside the optional call: `f?.(++n)` skips the argument when f is undefined
       onAttempt?.(attempts)
+      return writeSelection(pal, input, k, options)
     }
-    return r
+
+    let found: EncodeResult | null = null
+    const all = attempt(n)
+    if (fits(all)) {
+      found = all
+    } else {
+      // largest k in [known, n - 1] that fits; `lo` is believed to fit but never tried yet
+      let lo = known
+      let hi = n - 1
+      while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1
+        const r = attempt(mid)
+        if (fits(r)) {
+          found = r
+          lo = mid
+        } else {
+          hi = mid - 1
+        }
+      }
+      if (!found || found.frameCount !== lo) {
+        // `lo` was only assumed to fit. If it doesn't (sizes aren't perfectly monotone), keep what we have.
+        const r = attempt(lo)
+        if (fits(r)) found = r
+      }
+    }
+
+    if (found) {
+      known = Math.max(known, found.frameCount)
+      const cost = qualityCost(colors, found.frameCount, n, durationMs)
+      if (cost < bestCost) {
+        best = found
+        bestCost = cost
+      }
+      if (found.frameCount === n) break // all frames at this palette: fewer colours can only be worse
+    }
   }
-  const done = (rung: number, overBudget: boolean): FitResult => ({
-    ...tryRung(rung),
-    rung,
-    overBudget,
-    attempts,
-  })
 
-  if (tryRung(0).bytes.length <= maxBytes) return done(0, false)
+  if (best) return { ...best, overBudget: false, attempts }
 
-  const last = ladder.length - 1
-  if (tryRung(last).bytes.length > maxBytes) return done(last, true)
-
-  let tooBig = 0 // known to be over budget
-  let fits = last // known to fit
-  while (fits - tooBig > 1) {
-    const mid = (tooBig + fits) >> 1
-    if (tryRung(mid).bytes.length <= maxBytes) fits = mid
-    else tooBig = mid
-  }
-  return done(fits, false)
+  // Not even a single frame fits: report the smallest thing we can make.
+  const last = smallest ?? palettize(input, COLOR_STEPS[COLOR_STEPS.length - 1]!)
+  attempts++
+  onAttempt?.(attempts)
+  return { ...writeSelection(last, input, 1, options), overBudget: true, attempts }
 }

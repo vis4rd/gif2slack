@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { MAX_OUTPUT_FRAMES } from '@/lib/protocol'
 import {
   fullRange,
   isFullRange,
@@ -86,6 +87,9 @@ function reset() {
       <span>s</span>
     </label>
     <p class="hint" data-test="range-summary">{{ seconds(sel.durationMs) }} s · {{ sel.frames }} {{ sel.frames === 1 ? 'frame' : 'frames' }}</p>
+    <p v-if="sel.frames > MAX_OUTPUT_FRAMES" class="hint" data-test="range-limit">
+      Slack allows {{ MAX_OUTPUT_FRAMES }} frames, so only {{ MAX_OUTPUT_FRAMES }} of these are kept.
+    </p>
     <button type="button" :disabled="disabled || full" @click="reset">Full range</button>
   </div>
 </template>

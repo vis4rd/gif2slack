@@ -1,10 +1,7 @@
 import type { Crop } from './crop'
 import type { FrameRange } from './timeline'
 
-/** Slack's hard limit for a custom emoji file. */
-export const SLACK_MAX_BYTES = 128 * 1024
-/** What we aim for, leaving Slack some headroom. */
-export const TARGET_BYTES = 120 * 1024
+export { MAX_OUTPUT_FRAMES, SLACK_MAX_BYTES, TARGET_BYTES } from './limits'
 
 /** Messages between the UI thread and `gif.worker.ts`. One worker instance per task. */
 
@@ -40,8 +37,6 @@ export interface ConvertReport {
   /** Output side in pixels. */
   size: number
   colors: number
-  /** Frame-rate divisor that was applied (1 = every frame kept). */
-  step: number
   /** Frames in the output / in the selected range of the source. */
   frames: number
   sourceFrames: number

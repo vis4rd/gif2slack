@@ -4,13 +4,14 @@ import { countColors } from './gifinfo'
 import { previewScale } from './preview'
 import { clampRange, pickOutputFrames } from './timeline'
 import { createRenderer } from './render'
-import type {
-  AnalyzeRequest,
-  ConvertReport,
-  ConvertRequest,
-  FramesRequest,
-  WorkerRequest,
-  WorkerResponse,
+import {
+  MAX_OUTPUT_FRAMES,
+  type AnalyzeRequest,
+  type ConvertReport,
+  type ConvertRequest,
+  type FramesRequest,
+  type WorkerRequest,
+  type WorkerResponse,
 } from './protocol'
 
 /**
@@ -21,20 +22,19 @@ import type {
  *  - `frames`: decode every frame into a (downscaled) bitmap for the animated previews.
  */
 
-/** At most this many frames are rendered and encoded; more are evenly thinned (memory/time bound). */
-const MAX_RENDER_FRAMES = 600
 
 const post = (msg: WorkerResponse, transfer: Transferable[] = []) =>
   (self as unknown as { postMessage(m: unknown, t: Transferable[]): void }).postMessage(msg, transfer)
 
-/** The encode phase has an unknown number of trial encodes; ~6 is typical for binary search. */
-const EXPECTED_ATTEMPTS = 6
+/** The encode phase has an unknown number of trial encodes; roughly this many for a typical GIF. */
+const EXPECTED_ATTEMPTS = 40
 
 function run(req: ConvertRequest): void {
   const dec = new GifDecoder(req.data)
   const renderer = createRenderer(dec.width, dec.height, req.crop, req.out)
   const range = clampRange(dec.frameCount, req.range)
-  const picked = pickOutputFrames(dec.delaysMs, range, MAX_RENDER_FRAMES)
+  // Slack allows at most 50 frames: only those are rendered, evenly spread over the range.
+  const picked = pickOutputFrames(dec.delaysMs, range, MAX_OUTPUT_FRAMES)
 
   const frames: Uint8ClampedArray[] = []
   const delaysMs: number[] = []
@@ -58,8 +58,6 @@ function run(req: ConvertRequest): void {
   const report: ConvertReport = {
     size: req.out,
     colors: fit.params.colors,
-    // overall thinning: the size search's step times how many source frames each rendered frame stands for
-    step: fit.params.step * (picked.indices.length > 0 ? (range.last - range.first + 1) / picked.indices.length : 1),
     frames: fit.frameCount,
     sourceFrames: range.last - range.first + 1,
     durationMs: fit.durationMs,
