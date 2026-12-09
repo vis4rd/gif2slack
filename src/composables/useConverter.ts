@@ -1,0 +1,99 @@
+import { onScopeDispose, ref, shallowRef } from 'vue'
+import { OUT_SIZE, type Crop } from '@/lib/crop'
+import {
+  TARGET_BYTES,
+  type ConvertReport,
+  type ConvertRequest,
+  type ProgressStage,
+  type WorkerResponse,
+} from '@/lib/protocol'
+
+export interface ConvertResult {
+  /** Object URL of the finished emoji GIF. */
+  blobUrl: string
+  bytes: number
+  report: ConvertReport
+}
+
+export type ConvertStatus = 'idle' | 'running' | 'done' | 'error'
+
+/** Runs one conversion at a time in a throwaway Web Worker; cancelling terminates the worker. */
+export function useConverter() {
+  const status = ref<ConvertStatus>('idle')
+  const stage = ref<ProgressStage>('render')
+  const pct = ref(0)
+  const result = shallowRef<ConvertResult | null>(null)
+  const error = ref<string | null>(null)
+  let worker: Worker | null = null
+
+  function stop() {
+    worker?.terminate()
+    worker = null
+  }
+
+  function clearResult() {
+    if (result.value) URL.revokeObjectURL(result.value.blobUrl)
+    result.value = null
+  }
+
+  function fail(message: string) {
+    stop()
+    error.value = message
+    status.value = 'error'
+  }
+
+  function convert(data: Uint8Array, crop: Crop) {
+    stop()
+    clearResult()
+    error.value = null
+    status.value = 'running'
+    stage.value = 'render'
+    pct.value = 0
+
+    const w = (worker = new Worker(new URL('../lib/convert.worker.ts', import.meta.url), {
+      type: 'module',
+    }))
+    w.onmessage = (ev: MessageEvent<WorkerResponse>) => {
+      const msg = ev.data
+      if (msg.type === 'progress') {
+        stage.value = msg.stage
+        pct.value = msg.pct
+      } else if (msg.type === 'error') {
+        fail(msg.message)
+      } else {
+        const blob = new Blob([msg.bytes as Uint8Array<ArrayBuffer>], { type: 'image/gif' })
+        result.value = { blobUrl: URL.createObjectURL(blob), bytes: msg.bytes.length, report: msg.report }
+        status.value = 'done'
+        stop()
+      }
+    }
+    w.onerror = (ev) => fail(ev.message || 'The converter crashed unexpectedly.')
+    w.onmessageerror = () => fail('The converter sent something unreadable.')
+
+    // `crop` usually arrives as a Vue reactive proxy, which structured clone rejects: send a plain copy.
+    const request: ConvertRequest = {
+      type: 'convert',
+      data,
+      crop: { x: crop.x, y: crop.y, size: crop.size },
+      out: OUT_SIZE,
+      maxBytes: TARGET_BYTES,
+    }
+    try {
+      w.postMessage(request)
+    } catch (e) {
+      fail(`Couldn't start the converter: ${e instanceof Error ? e.message : String(e)}`)
+    }
+  }
+
+  /** Abort a running conversion, or just forget the last result. */
+  function reset() {
+    stop()
+    clearResult()
+    error.value = null
+    status.value = 'idle'
+  }
+
+  onScopeDispose(reset)
+
+  return { status, stage, pct, result, error, convert, reset }
+}

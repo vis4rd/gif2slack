@@ -1,0 +1,66 @@
+# 7tv2slack
+
+Turn a GIF link into a Slack emoji. Paste a link, frame a square, download a **128 × 128 px GIF under 128 KB**
+(the tool aims for 120 KB so Slack has headroom). Everything runs in your browser: the only network request is the
+download of the GIF you asked for. There is no server, so it can be hosted on GitHub Pages.
+
+## Using it
+
+1. **Pick a GIF**: paste a direct `.gif` link, a 7TV emote page (`7tv.app/emotes/<id>`) or a Giphy page link, or drop /
+   paste / browse a file.
+2. **Frame it**: drag the square, drag a corner to resize, scroll (or `+` / `-`) to zoom, arrow keys to nudge.
+   The square may hang over the edge of the GIF; the part outside becomes transparent. **Fit** shows the whole GIF
+   (letterboxed), **Fill** crops to the largest centred square.
+3. **Make emoji**, check the preview, download it, then add it in Slack under *Customize workspace → Emoji*.
+
+If a host doesn't allow cross-origin downloads (CORS), the link can't be fetched from a web page. Save the GIF and drop
+the file instead. There is deliberately no CORS proxy: it would mean a server and a third party seeing your links.
+
+## How it fits the size limit
+
+Output is always exactly 128 × 128. Larger crops are downscaled in 2× steps (avoids aliasing), smaller ones are smoothly
+upscaled. To reach the size target the encoder walks a quality ladder (`LADDER` in `src/lib/encode.ts`): fewer colours
+first, then fewer frames (merging the dropped frames' delays so the animation keeps its duration), and binary-searches
+for the best rung that fits. Each trial encode also tries an inter-frame "unchanged pixels become transparent" variant
+and keeps the smaller file.
+
+Long or busy GIFs can't keep every frame under 128 KB; the result card tells you what was reduced.
+
+## Development
+
+Needs Node.js 22.18+ (or 24.12+).
+
+```sh
+npm install
+npm run dev        # dev server
+npm test           # unit tests (Vitest, plain Node)
+npm run build      # type-check + production build into dist/
+npm run preview    # serve dist/ locally
+```
+
+| Path | What |
+|---|---|
+| `src/lib/crop.ts` | Pure crop geometry: stage margin, clamping, resize/zoom, presets, preview layout |
+| `src/lib/url.ts` | Link normalisation, CORS-aware fetch with size cap, GIF sniffing, emoji names |
+| `src/lib/decode.ts` | omggif wrapper that composites frames honouring disposal and transparency |
+| `src/lib/render.ts` | Canvas: crop + resample each frame to 128 × 128 (browser only) |
+| `src/lib/encode.ts` | gifenc wrapper: palette, frame decimation, diff optimisation, quality ladder, size search |
+| `src/lib/convert.worker.ts` | Runs decode → render → encode off the UI thread |
+| `src/composables/` | `useSource` (loading), `useConverter` (worker lifecycle) |
+| `src/components/` | `SourceInput`, `CropEditor`, `ResultCard` |
+
+Everything except `render.ts` is plain typed-array code and is covered by tests. `render.ts` and the UI were exercised end to end in
+headless Firefox (real link and file loading, crop dragging, conversion, and pixel checks of the output).
+
+## Deploying to GitHub Pages
+
+`.github/workflows/pages.yml` tests, builds and publishes `dist/` on every push to `main`. One-time setup in the
+repository: **Settings → Pages → Build and deployment → Source: GitHub Actions**. The build uses a relative base
+(`base: './'`), so it works under any repository name.
+
+## Known limitations
+
+- Only GIF input (no WebP / APNG / video).
+- gifenc has no dithering or lossy compression; very busy GIFs end up with few colours and a lower frame rate.
+- omggif's reader lets a frame that has no graphic-control block inherit the previous frame's delay and disposal
+  (the GIF spec says to reset them). Real-world encoders write that block for every animated frame, so this is rare.

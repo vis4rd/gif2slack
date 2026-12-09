@@ -1,0 +1,103 @@
+<script setup lang="ts">
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import CropEditor from './components/CropEditor.vue'
+import ResultCard from './components/ResultCard.vue'
+import SourceInput from './components/SourceInput.vue'
+import { useConverter } from './composables/useConverter'
+import { useSource } from './composables/useSource'
+import { fitCrop, type Crop } from './lib/crop'
+
+const { source, loading, progress, error, notice, loadUrl, loadFile, cancel } = useSource()
+const { status, stage, pct, result, error: convertError, convert, reset } = useConverter()
+
+const crop = ref<Crop>({ x: 0, y: 0, size: 128 })
+const name = ref('emoji')
+const resultCard = useTemplateRef('resultCard')
+
+const running = computed(() => status.value === 'running')
+const stageLabel = computed(() =>
+  stage.value === 'render' ? 'Cropping and resizing frames' : 'Finding the best quality that fits',
+)
+
+// A new GIF starts from the "Fit" framing and forgets the previous result.
+watch(source, (s) => {
+  reset()
+  if (s) {
+    crop.value = fitCrop(s.width, s.height)
+    name.value = s.name
+  }
+})
+
+// A result always belongs to the framing it was made with, so moving the box discards it.
+watch(crop, () => {
+  if (!running.value) reset()
+})
+
+watch(result, async (r) => {
+  if (!r) return
+  await nextTick()
+  resultCard.value?.$el.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+})
+
+function makeEmoji() {
+  if (source.value) convert(source.value.bytes, crop.value)
+}
+</script>
+
+<template>
+  <main class="app">
+    <header>
+      <h1>7tv2slack</h1>
+      <p>
+        Turn a GIF link into a Slack emoji: 128 × 128 px, under 128 KB. Everything happens in your
+        browser, nothing is uploaded.
+      </p>
+    </header>
+
+    <SourceInput
+      :loading="loading"
+      :progress="progress"
+      :error="error"
+      :notice="notice"
+      @load-url="loadUrl"
+      @load-file="loadFile"
+      @cancel="cancel"
+    />
+
+    <section v-if="source" class="card" aria-labelledby="step2">
+      <h2 id="step2"><span class="step">2</span> Frame it</h2>
+      <CropEditor
+        v-model="crop"
+        :src="source.blobUrl"
+        :width="source.width"
+        :height="source.height"
+        :disabled="running"
+      />
+
+      <div class="actions">
+        <button type="button" class="primary" :disabled="running" @click="makeEmoji">
+          Make emoji
+        </button>
+        <template v-if="running">
+          <progress :value="pct" max="100" :aria-label="stageLabel" />
+          <span class="status" role="status">{{ stageLabel }}…</span>
+          <button type="button" class="link" @click="reset">Cancel</button>
+        </template>
+      </div>
+      <p v-if="convertError" class="error" role="alert">{{ convertError }}</p>
+    </section>
+
+    <ResultCard
+      v-if="result"
+      ref="resultCard"
+      v-model:name="name"
+      :url="result.blobUrl"
+      :bytes="result.bytes"
+      :report="result.report"
+    />
+
+    <footer>
+      Runs locally in your browser. Not affiliated with Slack.
+    </footer>
+  </main>
+</template>

@@ -1,0 +1,194 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import {
+  OUT_SIZE,
+  fillCrop,
+  fitCrop,
+  moveCrop,
+  previewLayout,
+  resizeCrop,
+  stageBounds,
+  stagePercent,
+  zoomCrop,
+  clampCrop,
+  type Corner,
+  type Crop,
+} from '@/lib/crop'
+
+const props = defineProps<{
+  src: string
+  width: number
+  height: number
+  /** Lock the editor while a conversion is running. */
+  disabled?: boolean
+}>()
+
+const crop = defineModel<Crop>({ required: true })
+
+const stage = ref<HTMLElement | null>(null)
+const bounds = computed(() => stageBounds(props.width, props.height))
+
+const stageStyle = computed(() => ({ '--ratio': String(bounds.value.w / bounds.value.h) }))
+const imgStyle = computed(() => {
+  const b = bounds.value
+  return {
+    left: `${(-b.x / b.w) * 100}%`,
+    top: `${(-b.y / b.h) * 100}%`,
+    width: `${(props.width / b.w) * 100}%`,
+    height: `${(props.height / b.h) * 100}%`,
+  }
+})
+const boxStyle = computed(() => {
+  const p = stagePercent(crop.value, props.width, props.height)
+  return { left: `${p.left}%`, top: `${p.top}%`, width: `${p.width}%`, height: `${p.height}%` }
+})
+
+function previewStyle(box: number) {
+  const p = previewLayout(props.width, props.height, crop.value, box)
+  return { left: `${p.left}px`, top: `${p.top}px`, width: `${p.width}px`, height: `${p.height}px` }
+}
+
+// --- pointer interaction -------------------------------------------------------------------
+
+type Drag =
+  | { kind: 'move'; start: Crop; x: number; y: number; id: number }
+  | { kind: 'resize'; corner: Corner; start: Crop; id: number }
+let drag: Drag | null = null
+
+/** Source pixels per CSS pixel of the stage. */
+const worldPerPx = () => bounds.value.w / stage.value!.getBoundingClientRect().width
+
+function toWorld(clientX: number, clientY: number) {
+  const r = stage.value!.getBoundingClientRect()
+  const k = bounds.value.w / r.width
+  return { x: bounds.value.x + (clientX - r.left) * k, y: bounds.value.y + (clientY - r.top) * k }
+}
+
+function startMove(ev: PointerEvent) {
+  if (props.disabled) return
+  ;(ev.currentTarget as HTMLElement).setPointerCapture(ev.pointerId)
+  drag = { kind: 'move', start: { ...crop.value }, x: ev.clientX, y: ev.clientY, id: ev.pointerId }
+}
+
+function startResize(ev: PointerEvent, corner: Corner) {
+  if (props.disabled) return
+  ;(ev.currentTarget as HTMLElement).setPointerCapture(ev.pointerId)
+  drag = { kind: 'resize', corner, start: { ...crop.value }, id: ev.pointerId }
+}
+
+function onPointerMove(ev: PointerEvent) {
+  if (!drag || ev.pointerId !== drag.id) return
+  if (drag.kind === 'move') {
+    const k = worldPerPx()
+    crop.value = clampCrop(
+      {
+        x: drag.start.x + (ev.clientX - drag.x) * k,
+        y: drag.start.y + (ev.clientY - drag.y) * k,
+        size: drag.start.size,
+      },
+      props.width,
+      props.height,
+    )
+  } else {
+    const p = toWorld(ev.clientX, ev.clientY)
+    crop.value = resizeCrop(drag.start, drag.corner, p.x, p.y, props.width, props.height)
+  }
+}
+
+function endDrag(ev: PointerEvent) {
+  if (drag && ev.pointerId === drag.id) drag = null
+}
+
+function onWheel(ev: WheelEvent) {
+  if (props.disabled) return
+  // wheel up = zoom in on the picture = smaller square
+  crop.value = zoomCrop(crop.value, Math.exp(ev.deltaY * 0.0015), props.width, props.height)
+}
+
+function onKey(ev: KeyboardEvent) {
+  if (props.disabled) return
+  const step = crop.value.size * (ev.shiftKey ? 0.1 : 0.02)
+  const arrows: Record<string, [number, number]> = {
+    ArrowLeft: [-step, 0],
+    ArrowRight: [step, 0],
+    ArrowUp: [0, -step],
+    ArrowDown: [0, step],
+  }
+  const move = arrows[ev.key]
+  if (move) {
+    crop.value = moveCrop(crop.value, move[0], move[1], props.width, props.height)
+  } else if (ev.key === '+' || ev.key === '=') {
+    crop.value = zoomCrop(crop.value, 0.95, props.width, props.height)
+  } else if (ev.key === '-' || ev.key === '_') {
+    crop.value = zoomCrop(crop.value, 1 / 0.95, props.width, props.height)
+  } else {
+    return
+  }
+  ev.preventDefault()
+}
+
+const corners: Corner[] = ['nw', 'ne', 'sw', 'se']
+const size = computed(() => Math.round(crop.value.size))
+</script>
+
+<template>
+  <div class="editor" :class="{ disabled }">
+    <div class="presets">
+      <button type="button" :disabled="disabled" @click="crop = fitCrop(width, height)">
+        Fit <small>whole GIF</small>
+      </button>
+      <button type="button" :disabled="disabled" @click="crop = fillCrop(width, height)">
+        Fill <small>crop to square</small>
+      </button>
+      <span class="readout">
+        {{ size }} × {{ size }} px of {{ width }} × {{ height }} → {{ OUT_SIZE }} × {{ OUT_SIZE }}
+      </span>
+    </div>
+
+    <div class="editor-body">
+      <div ref="stage" class="stage checker" :style="stageStyle" @wheel.prevent="onWheel">
+        <img class="stage-img" :src="src" :style="imgStyle" alt="The GIF you loaded" draggable="false" />
+        <div
+          class="crop-box"
+          :style="boxStyle"
+          tabindex="0"
+          role="group"
+          aria-label="Emoji crop area. Arrow keys move it, plus and minus resize it."
+          @pointerdown.prevent="startMove"
+          @pointermove="onPointerMove"
+          @pointerup="endDrag"
+          @pointercancel="endDrag"
+          @keydown="onKey"
+        >
+          <span
+            v-for="c in corners"
+            :key="c"
+            class="handle"
+            :class="c"
+            @pointerdown.stop.prevent="startResize($event, c)"
+          />
+        </div>
+      </div>
+
+      <div class="previews">
+        <figure>
+          <div class="preview checker" :style="{ width: `${OUT_SIZE}px`, height: `${OUT_SIZE}px` }">
+            <img :src="src" :style="previewStyle(OUT_SIZE)" alt="" draggable="false" />
+          </div>
+          <figcaption>Result</figcaption>
+        </figure>
+        <figure>
+          <div class="preview checker" style="width: 32px; height: 32px">
+            <img :src="src" :style="previewStyle(32)" alt="" draggable="false" />
+          </div>
+          <figcaption>In chat</figcaption>
+        </figure>
+      </div>
+    </div>
+
+    <p class="hint">
+      Drag the square to move it, drag a corner to resize, scroll to zoom. It can hang over the edge:
+      the part outside the GIF becomes transparent.
+    </p>
+  </div>
+</template>

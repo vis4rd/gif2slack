@@ -1,0 +1,433 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f6f4f7;
+  --card: #ffffff;
+  --text: #1d1c1d;
+  --muted: #616061;
+  --border: #dcd8dd;
+  --accent: #4a154b; /* Slack aubergine */
+  --accent-text: #ffffff;
+  --accent-soft: #f1e6f2;
+  --ok: #1a7f4b;
+  --warn: #b26a00;
+  --bad: #c01343;
+  --check-a: #ffffff;
+  --check-b: #d9d6da;
+  --radius: 12px;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  line-height: 1.45;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #17151a;
+    --card: #222024;
+    --text: #f2f0f3;
+    --muted: #a7a2aa;
+    --border: #3b373e;
+    --accent: #d6a5d8;
+    --accent-text: #1d0b1e;
+    --accent-soft: #3a2a3b;
+    --ok: #4cc38a;
+    --warn: #f0b24b;
+    --bad: #ff7a95;
+    --check-a: #3a373d;
+    --check-b: #2c2a2f;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.app {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 24px 16px 48px;
+  display: grid;
+  gap: 16px;
+}
+
+header h1 {
+  margin: 0 0 4px;
+  font-size: 1.6rem;
+  letter-spacing: -0.01em;
+}
+header p,
+footer {
+  margin: 0;
+  color: var(--muted);
+}
+footer {
+  font-size: 0.85rem;
+  text-align: center;
+  padding-top: 8px;
+}
+
+/* --- cards, text ---------------------------------------------------------------------------- */
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+}
+.card h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.step {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 0.8rem;
+}
+.hint,
+.status {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.error {
+  margin: 0;
+  color: var(--bad);
+  font-size: 0.92rem;
+}
+
+/* --- form controls -------------------------------------------------------------------------- */
+
+.row {
+  display: flex;
+  gap: 8px;
+}
+input[type='text'] {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px 12px;
+}
+input[type='text']:focus-visible,
+button:focus-visible,
+.button:focus-visible,
+.crop-box:focus-visible,
+.drop:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+button,
+.button {
+  font: inherit;
+  color: inherit;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 14px;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+button:hover:not(:disabled),
+.button:hover {
+  border-color: var(--accent);
+}
+button:disabled,
+.button.disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+button.primary,
+.button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+button.link {
+  background: none;
+  border: none;
+  padding: 0 2px;
+  color: var(--accent);
+  text-decoration: underline;
+}
+small {
+  color: var(--muted);
+  font-size: 0.78em;
+}
+
+.drop {
+  display: block;
+  text-align: center;
+  padding: 14px;
+  border: 2px dashed var(--border);
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: 0.92rem;
+  cursor: pointer;
+}
+.drop.over {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.drop input[type='file'] {
+  /* visually hidden but keyboard-focusable */
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+progress {
+  width: 160px;
+  accent-color: var(--accent);
+}
+
+/* --- crop editor ---------------------------------------------------------------------------- */
+
+.checker {
+  background-color: var(--check-a);
+  background-image: conic-gradient(var(--check-b) 25%, transparent 0 50%, var(--check-b) 0 75%, transparent 0);
+  background-size: 16px 16px;
+}
+
+.editor {
+  display: grid;
+  gap: 10px;
+}
+.editor.disabled .stage {
+  opacity: 0.7;
+}
+.presets {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.readout {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+.editor-body {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.stage {
+  position: relative;
+  flex: 1 1 360px;
+  /* width follows the stage's aspect ratio but never makes it taller than 60vh */
+  width: min(100%, calc(60vh * var(--ratio)));
+  max-width: 100%;
+  aspect-ratio: var(--ratio);
+  overflow: hidden;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  user-select: none;
+  touch-action: none;
+}
+.stage-img {
+  position: absolute;
+  max-width: none;
+  outline: 1px dashed rgb(128 128 128 / 0.7);
+  pointer-events: none;
+}
+.crop-box {
+  position: absolute;
+  cursor: move;
+  touch-action: none;
+  outline: 2px solid #fff;
+  /* dim everything outside the box */
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.6),
+    0 0 0 9999px rgb(0 0 0 / 0.5);
+}
+.handle {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  background: #fff;
+  border: 2px solid var(--accent);
+  border-radius: 4px;
+  touch-action: none;
+}
+.handle.nw {
+  left: -8px;
+  top: -8px;
+  cursor: nwse-resize;
+}
+.handle.ne {
+  right: -8px;
+  top: -8px;
+  cursor: nesw-resize;
+}
+.handle.sw {
+  left: -8px;
+  bottom: -8px;
+  cursor: nesw-resize;
+}
+.handle.se {
+  right: -8px;
+  bottom: -8px;
+  cursor: nwse-resize;
+}
+
+.previews {
+  display: flex;
+  gap: 16px;
+  align-items: flex-end;
+}
+.previews figure {
+  margin: 0;
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+}
+.previews figcaption {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.preview {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.preview img {
+  position: absolute;
+  max-width: none;
+}
+
+/* --- result --------------------------------------------------------------------------------- */
+
+.result-body {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(2, 128px);
+  gap: 8px;
+  align-content: start;
+}
+.swatch {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+.swatch.light {
+  background: #fff;
+}
+.swatch.dark {
+  background: #1a1d21; /* Slack's dark theme */
+}
+.swatch img {
+  display: block;
+}
+.mini {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.mini .swatch {
+  padding: 6px;
+}
+
+.result-info {
+  flex: 1 1 260px;
+  display: grid;
+  gap: 10px;
+  align-content: start;
+}
+.size {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.size strong {
+  font-size: 1.4rem;
+}
+.size span {
+  color: var(--muted);
+}
+.size.ok strong {
+  color: var(--ok);
+}
+.size.warn strong {
+  color: var(--warn);
+}
+.size.over strong {
+  color: var(--bad);
+}
+.meter {
+  position: relative;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+.meter .fill {
+  height: 100%;
+  border-radius: 5px;
+  background: var(--ok);
+}
+.meter .fill.warn {
+  background: var(--warn);
+}
+.meter .fill.over {
+  background: var(--bad);
+}
+.meter .target {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  background: var(--text);
+  opacity: 0.6;
+}
+.field {
+  display: grid;
+  gap: 4px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.field input {
+  font-size: 1rem;
+}

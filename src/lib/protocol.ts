@@ -1,0 +1,43 @@
+import type { Crop } from './crop'
+
+/** Slack's hard limit for a custom emoji file. */
+export const SLACK_MAX_BYTES = 128 * 1024
+/** What we aim for, leaving Slack some headroom. */
+export const TARGET_BYTES = 120 * 1024
+
+/** Messages between the UI thread and `convert.worker.ts`. One worker per conversion. */
+
+export interface ConvertRequest {
+  type: 'convert'
+  /** The GIF file bytes (structured-cloned, so the caller keeps its copy). */
+  data: Uint8Array
+  /** Square crop in source pixels (may extend beyond the GIF). */
+  crop: Crop
+  /** Output side in pixels (128 for Slack). */
+  out: number
+  /** Size target in bytes. */
+  maxBytes: number
+}
+
+export interface ConvertReport {
+  colors: number
+  /** Frame-rate divisor that was applied (1 = every frame kept). */
+  step: number
+  /** Frames in the output / in the source. */
+  frames: number
+  sourceFrames: number
+  durationMs: number
+  fps: number
+  bytes: number
+  /** Even the smallest setting didn't fit. */
+  overBudget: boolean
+  transparent: boolean
+  attempts: number
+}
+
+export type ProgressStage = 'render' | 'encode'
+
+export type WorkerResponse =
+  | { type: 'progress'; stage: ProgressStage; pct: number }
+  | { type: 'done'; bytes: Uint8Array; report: ConvertReport }
+  | { type: 'error'; message: string }
