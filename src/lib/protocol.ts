@@ -25,7 +25,13 @@ export interface AnalyzeRequest {
   data: Uint8Array
 }
 
-export type WorkerRequest = ConvertRequest | AnalyzeRequest
+/** Decode every frame into small bitmaps for the animated previews (see `previewScale`). */
+export interface FramesRequest {
+  type: 'frames'
+  data: Uint8Array
+}
+
+export type WorkerRequest = ConvertRequest | AnalyzeRequest | FramesRequest
 
 export interface ConvertReport {
   colors: number
@@ -49,4 +55,7 @@ export type WorkerResponse =
   | { type: 'progress'; stage: ProgressStage; pct: number }
   | { type: 'done'; bytes: Uint8Array; report: ConvertReport }
   | { type: 'colors'; count: number; approximate: boolean; transparent: boolean }
+  /** A batch of consecutive preview frames, in order (the bitmaps are transferred, not copied). */
+  | { type: 'frames'; bitmaps: ImageBitmap[] }
+  | { type: 'frames-done' }
   | { type: 'error'; message: string }

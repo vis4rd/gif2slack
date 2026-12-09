@@ -328,10 +328,25 @@ progress {
   user-select: none;
   touch-action: none;
 }
-.stage-img {
+.stage-canvas {
   position: absolute;
-  max-width: none;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.stage-outline {
+  position: absolute;
   outline: 1px dashed rgb(128 128 128 / 0.7);
+  pointer-events: none;
+}
+.stage-note {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: var(--muted);
   pointer-events: none;
 }
 .crop-box {
@@ -390,14 +405,27 @@ progress {
   color: var(--muted);
 }
 .preview {
+  box-sizing: content-box; /* the canvas inside is exactly the stated size (128 px = the real emoji size) */
   position: relative;
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 6px;
 }
-.preview img {
-  position: absolute;
-  max-width: none;
+.frame-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.presets .play {
+  min-width: 5.2em; /* "Play" and "Pause" are different widths; keep the row from shifting */
+  justify-content: center;
+}
+.presets .counter {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  font-size: 0.9rem;
+  white-space: nowrap;
 }
 
 /* --- result --------------------------------------------------------------------------------- */

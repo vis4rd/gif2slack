@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import FramePreview from './FramePreview.vue'
+import type { FramesStatus } from '@/composables/useFrames'
 import {
   OUT_SIZE,
   fillCrop,
   fitCrop,
   moveCrop,
-  previewLayout,
   resizeCrop,
   stageBounds,
   stagePercent,
@@ -13,15 +14,25 @@ import {
   clampCrop,
   type Corner,
   type Crop,
+  type Rect,
 } from '@/lib/crop'
 
 const props = defineProps<{
-  src: string
+  /** Decoded preview frames and which one to show (see `useFrames` / `usePlayer`). */
+  bitmaps: ImageBitmap[]
+  index: number
+  playing: boolean
+  framesStatus: FramesStatus
+  framesError: string | null
+  /** Total frames in the GIF, for the counter. */
+  frameCount: number
   width: number
   height: number
   /** Lock the editor while a conversion is running. */
   disabled?: boolean
 }>()
+
+const emit = defineEmits<{ 'toggle-play': [] }>()
 
 const crop = defineModel<Crop>({ required: true })
 
@@ -29,7 +40,8 @@ const stage = ref<HTMLElement | null>(null)
 const bounds = computed(() => stageBounds(props.width, props.height))
 
 const stageStyle = computed(() => ({ '--ratio': String(bounds.value.w / bounds.value.h) }))
-const imgStyle = computed(() => {
+/** Outline of the GIF itself inside the (larger) stage. */
+const gifOutlineStyle = computed(() => {
   const b = bounds.value
   return {
     left: `${(-b.x / b.w) * 100}%`,
@@ -43,10 +55,14 @@ const boxStyle = computed(() => {
   return { left: `${p.left}%`, top: `${p.top}%`, width: `${p.width}%`, height: `${p.height}%` }
 })
 
-function previewStyle(box: number) {
-  const p = previewLayout(props.width, props.height, crop.value, box)
-  return { left: `${p.left}px`, top: `${p.top}px`, width: `${p.width}px`, height: `${p.height}px` }
-}
+/** The part of the GIF the result will contain (what the preview canvases show). */
+const cropView = computed<Rect>(() => ({
+  x: crop.value.x,
+  y: crop.value.y,
+  w: crop.value.size,
+  h: crop.value.size,
+}))
+const shownFrame = computed(() => Math.min(props.index, Math.max(0, props.bitmaps.length - 1)) + 1)
 
 // --- pointer interaction -------------------------------------------------------------------
 
@@ -140,14 +156,42 @@ const size = computed(() => Math.round(crop.value.size))
       <button type="button" :disabled="disabled" @click="crop = fillCrop(width, height)">
         Fill <small>crop to square</small>
       </button>
+      <button
+        type="button"
+        class="play"
+        :disabled="!bitmaps.length || frameCount < 2"
+        @click="emit('toggle-play')"
+      >
+        {{ playing ? 'Pause' : 'Play' }}
+      </button>
+      <span
+        class="counter"
+        :class="{ status: framesStatus === 'decoding' }"
+        data-test="frame-counter"
+        :role="framesStatus === 'decoding' ? 'status' : undefined"
+      >
+        <template v-if="framesStatus === 'decoding'">
+          Decoding… {{ bitmaps.length }} / {{ frameCount }}
+        </template>
+        <template v-else>Frame {{ shownFrame }} / {{ frameCount }}</template>
+      </span>
       <span class="readout">
-        {{ size }} × {{ size }} px of {{ width }} × {{ height }} → {{ OUT_SIZE }} × {{ OUT_SIZE }}
+        {{ size }} × {{ size }} px → {{ OUT_SIZE }} × {{ OUT_SIZE }}
       </span>
     </div>
 
     <div class="editor-body">
       <div ref="stage" class="stage checker" :style="stageStyle" @wheel.prevent="onWheel">
-        <img class="stage-img" :src="src" :style="imgStyle" alt="The GIF you loaded" draggable="false" />
+        <FramePreview
+          class="stage-canvas"
+          :bitmaps="bitmaps"
+          :index="index"
+          :src-width="width"
+          :src-height="height"
+          :view="bounds"
+        />
+        <div class="stage-outline" :style="gifOutlineStyle" />
+        <p v-if="!bitmaps.length && framesStatus !== 'failed'" class="stage-note">Decoding frames…</p>
         <div
           class="crop-box"
           :style="boxStyle"
@@ -173,18 +217,34 @@ const size = computed(() => Math.round(crop.value.size))
       <div class="previews">
         <figure>
           <div class="preview checker" :style="{ width: `${OUT_SIZE}px`, height: `${OUT_SIZE}px` }">
-            <img :src="src" :style="previewStyle(OUT_SIZE)" alt="" draggable="false" />
+            <FramePreview
+              :bitmaps="bitmaps"
+              :index="index"
+              :src-width="width"
+              :src-height="height"
+              :view="cropView"
+            />
           </div>
           <figcaption>Result</figcaption>
         </figure>
         <figure>
           <div class="preview checker" style="width: 32px; height: 32px">
-            <img :src="src" :style="previewStyle(32)" alt="" draggable="false" />
+            <FramePreview
+              :bitmaps="bitmaps"
+              :index="index"
+              :src-width="width"
+              :src-height="height"
+              :view="cropView"
+            />
           </div>
           <figcaption>In chat</figcaption>
         </figure>
       </div>
     </div>
+
+    <p v-if="framesStatus === 'failed'" class="error" role="alert">
+      Couldn't decode the preview: {{ framesError }}
+    </p>
 
     <p class="hint">
       Drag the square to move it, drag a corner to resize, scroll to zoom. It can hang over the edge:

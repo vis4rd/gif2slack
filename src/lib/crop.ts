@@ -122,15 +122,6 @@ export function stagePercent(c: Crop, w: number, h: number) {
   }
 }
 
-/**
- * Where to put the (animated) GIF `<img>` inside a `box × box` px window so that the window shows
- * exactly the crop. Used for the live preview — no pixels are processed for it.
- */
-export function previewLayout(w: number, h: number, c: Crop, box: number) {
-  const k = box / c.size
-  return { width: w * k, height: h * k, left: -c.x * k, top: -c.y * k }
-}
-
 /** Integer crop for rendering (integer offsets mean the first blit is an exact copy). */
 export function roundCrop(c: Crop): Crop {
   return { x: Math.round(c.x), y: Math.round(c.y), size: Math.max(1, Math.round(c.size)) }

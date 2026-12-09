@@ -48,8 +48,10 @@ npm run preview    # serve dist/ locally
 | `src/lib/encode.ts` | gifenc wrapper: palette, frame decimation, diff optimisation, quality ladder, size search |
 | `src/lib/gif.worker.ts` | Runs decode → render → encode, and colour counting, off the UI thread |
 | `src/lib/gifinfo.ts` | Frames, duration, fps, file size and exact colour count of a GIF |
-| `src/composables/` | `useSource` (loading), `useConverter` (worker lifecycle), `useGifInfo` (info + colour count) |
-| `src/components/` | `SourceInput`, `GifInfoPanel`, `CropEditor`, `ResultCard` |
+| `src/lib/timeline.ts` | Frame start times, time → frame lookup, looping playback position |
+| `src/lib/preview.ts` | How far to shrink the decoded preview frames to stay within a memory budget |
+| `src/composables/` | `useSource` (loading), `useConverter` (worker lifecycle), `useGifInfo` (info + colour count), `useFrames` (decoded preview frames), `usePlayer` (animation clock) |
+| `src/components/` | `SourceInput`, `GifInfoPanel`, `CropEditor`, `FramePreview` (canvas), `ResultCard` |
 
 Everything except `render.ts` is plain typed-array code and is covered by tests. `render.ts` and the UI were exercised end to end in
 headless Firefox (real link and file loading, crop dragging, conversion, and pixel checks of the output).

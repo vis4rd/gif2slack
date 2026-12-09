@@ -5,7 +5,9 @@ export interface GifInfo {
   width: number
   height: number
   frames: number
-  /** Sum of the (browser-normalised) frame delays. */
+  /** Per-frame delay in ms (browser-normalised). */
+  delaysMs: number[]
+  /** Sum of `delaysMs`. */
   durationMs: number
   /** Average frame rate; `null` for a single frame. */
   fps: number | null
@@ -23,6 +25,7 @@ export function readGifInfo(bytes: Uint8Array): GifInfo {
     width: dec.width,
     height: dec.height,
     frames: dec.frameCount,
+    delaysMs: dec.delaysMs,
     durationMs,
     fps: dec.frameCount > 1 && durationMs > 0 ? (dec.frameCount * 1000) / durationMs : null,
     variableDelay: new Set(dec.delaysMs).size > 1,

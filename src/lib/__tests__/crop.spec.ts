@@ -7,17 +7,12 @@ import {
   maxCropSize,
   minCropSize,
   moveCrop,
-  previewLayout,
   resizeCrop,
   roundCrop,
   stageBounds,
   stagePercent,
   zoomCrop,
 } from '../crop'
-
-/** `-0 + 0 === 0`: lets toEqual compare layouts that contain negative zero. */
-const norm = (o: Record<string, number>) =>
-  Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v + 0]))
 
 const DIMS: Array<[number, number]> = [
   [800, 200], // wide
@@ -116,19 +111,6 @@ describe('move / zoom / resize', () => {
 })
 
 describe('layout helpers', () => {
-  it('previewLayout positions the GIF so the window shows exactly the crop', () => {
-    // 200×100 GIF, fit crop = 200px square starting at y=-50, shown in a 128px window.
-    expect(norm(previewLayout(200, 100, { x: 0, y: -50, size: 200 }, 128))).toEqual({
-      width: 128,
-      height: 64,
-      left: 0,
-      top: 32,
-    })
-    // Fill crop (100px square at x=50): zoomed in 1.28×, shifted left.
-    const p = norm(previewLayout(200, 100, { x: 50, y: 0, size: 100 }, 128))
-    expect(p).toEqual({ width: 256, height: 128, left: -64, top: 0 })
-  })
-
   it('stagePercent maps the crop onto the stage', () => {
     expect(stagePercent(fitCrop(100, 100), 100, 100)).toEqual({ left: 25, top: 25, width: 50, height: 50 })
   })

@@ -1,11 +1,13 @@
 import { GifDecoder } from './decode'
 import { fitToBudget } from './encode'
 import { countColors } from './gifinfo'
+import { previewScale } from './preview'
 import { createRenderer } from './render'
 import type {
   AnalyzeRequest,
   ConvertReport,
   ConvertRequest,
+  FramesRequest,
   WorkerRequest,
   WorkerResponse,
 } from './protocol'
@@ -15,6 +17,7 @@ import type {
  *  - `convert`: decode → crop/resample every frame → search for the best quality that fits the
  *    size budget. Cancelling = the UI terminates the worker.
  *  - `analyze`: count the distinct colours of a GIF.
+ *  - `frames`: decode every frame into a (downscaled) bitmap for the animated previews.
  */
 
 /** Source GIFs with more frames than this are evenly thinned before rendering (memory/time bound). */
@@ -68,10 +71,52 @@ function analyze(req: AnalyzeRequest): void {
   post({ type: 'colors', ...countColors(req.data) })
 }
 
+/** Preview frames are posted in batches so the first one shows up while the rest still decode. */
+const FRAMES_PER_BATCH = 8
+
+function previewFrames(req: FramesRequest): void {
+  const dec = new GifDecoder(req.data)
+  const scale = previewScale(dec.width, dec.height, dec.frameCount)
+  const pw = Math.max(1, Math.round(dec.width * scale))
+  const ph = Math.max(1, Math.round(dec.height * scale))
+
+  const make = (w: number, h: number) => {
+    const canvas = new OffscreenCanvas(w, h)
+    const ctx = canvas.getContext('2d')
+    if (!ctx) throw new Error('Canvas is not available in this browser.')
+    ctx.imageSmoothingEnabled = true
+    ctx.imageSmoothingQuality = 'high'
+    return { canvas, ctx }
+  }
+  const full = make(dec.width, dec.height)
+  const small = scale < 1 ? make(pw, ph) : null
+
+  let batch: ImageBitmap[] = []
+  const flush = () => {
+    if (batch.length) post({ type: 'frames', bitmaps: batch }, batch)
+    batch = []
+  }
+  for (const f of dec.frames()) {
+    full.ctx.putImageData(new ImageData(f.rgba as Uint8ClampedArray<ArrayBuffer>, dec.width, dec.height), 0, 0)
+    if (small) {
+      small.ctx.clearRect(0, 0, pw, ph)
+      small.ctx.drawImage(full.canvas, 0, 0, dec.width, dec.height, 0, 0, pw, ph)
+      batch.push(small.canvas.transferToImageBitmap())
+    } else {
+      batch.push(full.canvas.transferToImageBitmap()) // resets the canvas; the next frame refills it
+    }
+    if (batch.length >= FRAMES_PER_BATCH) flush()
+  }
+  flush()
+  post({ type: 'frames-done' })
+}
+
 self.onmessage = (ev: MessageEvent<WorkerRequest>) => {
   try {
-    if (ev.data.type === 'analyze') analyze(ev.data)
-    else run(ev.data)
+    const req = ev.data
+    if (req.type === 'analyze') analyze(req)
+    else if (req.type === 'frames') previewFrames(req)
+    else run(req)
   } catch (e) {
     post({ type: 'error', message: e instanceof Error ? e.message : String(e) })
   }

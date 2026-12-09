@@ -11,8 +11,6 @@ import {
 
 export interface Source {
   bytes: Uint8Array
-  /** Object URL of the original GIF, for the (natively animated) `<img>` previews. */
-  blobUrl: string
   /** Logical screen size from the GIF header. */
   width: number
   height: number
@@ -34,9 +32,7 @@ export function useSource() {
 
   function setSource(bytes: Uint8Array, name: string) {
     const { width, height } = readGifSize(bytes)
-    const blobUrl = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'image/gif' }))
-    if (source.value) URL.revokeObjectURL(source.value.blobUrl)
-    source.value = { bytes, blobUrl, width, height, name }
+    source.value = { bytes, width, height, name }
   }
 
   /** Run a load; a newer load (or cancel) aborts the one in flight. */
@@ -81,10 +77,7 @@ export function useSource() {
 
   const cancel = () => controller?.abort()
 
-  onScopeDispose(() => {
-    cancel()
-    if (source.value) URL.revokeObjectURL(source.value.blobUrl)
-  })
+  onScopeDispose(cancel)
 
   return { source, loading, progress, error, notice, loadUrl, loadFile, cancel }
 }

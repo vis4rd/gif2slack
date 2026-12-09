@@ -12,6 +12,7 @@ describe('readGifInfo', () => {
       width: W,
       height: H,
       frames: 4,
+      delaysMs: [40, 40, 40, 40],
       durationMs: 160,
       fps: 25,
       variableDelay: false,
@@ -22,6 +23,7 @@ describe('readGifInfo', () => {
   it('flags variable delays and uses the average rate', () => {
     // 50 + 50 + 100 ms over 3 frames → 15 fps on average
     const info = readGifInfo(makeGif({ width: W, height: H, frames: [{ delay: 5 }, { delay: 5 }, { delay: 10 }] }))
+    expect(info.delaysMs).toEqual([50, 50, 100])
     expect(info.durationMs).toBe(200)
     expect(info.fps).toBeCloseTo(15)
     expect(info.variableDelay).toBe(true)
@@ -30,6 +32,7 @@ describe('readGifInfo', () => {
   it('counts too-short delays as 100 ms, like browsers do', () => {
     // delay 1 (10 ms) is shown as 100 ms, so two frames last 200 ms
     const info = readGifInfo(makeGif({ width: W, height: H, frames: [{ delay: 1 }, { delay: 1 }] }))
+    expect(info.delaysMs).toEqual([100, 100])
     expect(info.durationMs).toBe(200)
     expect(info.fps).toBeCloseTo(10)
   })
