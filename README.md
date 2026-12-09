@@ -16,7 +16,9 @@ download of the GIF you asked for. There is no server, so it can be hosted on Gi
    to use only part of the animation. Fewer frames means a higher frame rate and more colours fit in the size limit.
    Times snap to frame boundaries; the previews loop just the selected range.
 3. Choose an **output size** (128, 96, 80, 64, 48 or 32 px). Smaller sizes leave room for more frames and colours
-   within the file-size limit. Then **Make emoji**, check the preview, download it, then add it in Slack under *Customize workspace → Emoji*.
+   within the file-size limit. Then **Make emoji**. The result card has an **Output** panel with the finished file's own
+   resolution, frames, duration, frame rate, colours and size, read back from the file itself, so you can compare it with
+   the **Original** panel. Download it, then add it in Slack under *Customize workspace → Emoji*.
 
 If a host doesn't allow cross-origin downloads (CORS), the link can't be fetched from a web page. Save the GIF and drop
 the file instead. There is deliberately no CORS proxy: it would mean a server and a third party seeing your links.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatBytes, formatDuration, formatFps } from '../format'
+import { formatBytes, formatColorCount, formatDuration, formatFps } from '../format'
 
 describe('formatBytes', () => {
   it('uses B, KB and MB', () => {
@@ -34,5 +34,13 @@ describe('formatFps', () => {
   it('marks averages of variable delays and still images', () => {
     expect(formatFps(12.4, true)).toBe('≈ 12.4 fps')
     expect(formatFps(null)).toBe('still image')
+  })
+})
+
+describe('formatColorCount', () => {
+  it('groups thousands and marks lower bounds', () => {
+    expect(formatColorCount(24)).toBe('24')
+    expect(formatColorCount(4298)).toBe('4,298')
+    expect(formatColorCount(4298, true)).toBe('≥ 4,298')
   })
 })

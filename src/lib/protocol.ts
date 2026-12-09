@@ -36,7 +36,10 @@ export type WorkerRequest = ConvertRequest | AnalyzeRequest | FramesRequest
 export interface ConvertReport {
   /** Output side in pixels. */
   size: number
+  /** Colours in the output's palette. */
   colors: number
+  /** The palette had to be made smaller than the richest setting to fit. */
+  colorsReduced: boolean
   /** Frames in the output / in the selected range of the source. */
   frames: number
   sourceFrames: number

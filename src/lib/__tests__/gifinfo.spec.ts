@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { encodeAttempt, fitToBudget, type EncodeInput } from '../encode'
 import { countColors, readGifInfo } from '../gifinfo'
-import { BLACK, BLUE, GREEN, RED, makeGif } from './makeGif'
+import { BLACK, BLUE, GREEN, RED, busyFrames, makeGif } from './makeGif'
 
 const W = 4
 const H = 2
@@ -102,5 +103,67 @@ describe('countColors', () => {
     expect(countColors(bytes, W * H)).toEqual({ count: 1, approximate: true, transparent: false })
     // always counts at least the first frame, even with a tiny budget
     expect(countColors(bytes, 1).count).toBe(1)
+  })
+})
+
+/** What the result card shows is read back from the finished file; it must match what the encoder made. */
+describe('info read back from encoder output', () => {
+  const input = (frames: Uint8ClampedArray[], delay = 40): EncodeInput => ({
+    frames,
+    delaysMs: frames.map(() => delay),
+    size: 128,
+  })
+
+  it('frames, duration, size and file size agree with the encoder\'s own report', () => {
+    const inp = input(busyFrames(50))
+    const r = fitToBudget(inp, 120 * 1024)
+    const info = readGifInfo(r.bytes)
+    expect([info.width, info.height]).toEqual([128, 128])
+    expect(info.frames).toBe(r.frameCount)
+    expect(info.durationMs).toBe(r.durationMs)
+    expect(info.durationMs).toBe(2000) // the whole animation, however many frames were dropped
+    expect(info.fileBytes).toBe(r.bytes.length)
+    expect(info.fps).toBeCloseTo((r.frameCount * 1000) / 2000)
+  })
+
+  it('the colour count is exactly what was asked for or fewer, and non-trivial', () => {
+    const inp = input(busyFrames(20))
+    for (const colors of [16, 48, 256]) {
+      const r = encodeAttempt(inp, { colors, frames: 20 })
+      const c = countColors(r.bytes)
+      expect(c.count).toBeGreaterThan(1)
+      expect(c.count).toBeLessThanOrEqual(colors - 1) // the spare "transparent/unchanged" entry is not a colour
+      expect(c.count).toBe(r.paletteColors) // and every real palette entry is actually used
+      expect(c.approximate).toBe(false)
+      expect(c.transparent).toBe(false)
+    }
+  })
+
+  it('knows exactly how many colours a flat-colour animation has', () => {
+    const flat = (rgb: [number, number, number]) => {
+      const f = new Uint8ClampedArray(128 * 128 * 4)
+      for (let i = 0; i < f.length; i += 4) f.set([...rgb, 255], i)
+      return f
+    }
+    const r = encodeAttempt(input([flat([255, 0, 0]), flat([0, 255, 0]), flat([0, 0, 255])]), { colors: 64, frames: 3 })
+    expect(countColors(r.bytes).count).toBe(3)
+  })
+
+  it('reports transparency, and a single frame has no frame rate', () => {
+    const f = new Uint8ClampedArray(128 * 128 * 4)
+    for (let i = 0; i < f.length; i += 4) if (((i / 4) % 128) > 64) f.set([200, 80, 40, 255], i)
+    const r = encodeAttempt(input([f]), { colors: 32, frames: 1 })
+    expect(r.transparent).toBe(true)
+    expect(countColors(r.bytes)).toEqual({ count: 1, approximate: false, transparent: true })
+    const info = readGifInfo(r.bytes)
+    expect(info.frames).toBe(1)
+    expect(info.fps).toBeNull()
+  })
+
+  it('an output made at a smaller size reports that size', () => {
+    const frames = busyFrames(10, 48)
+    const r = encodeAttempt({ frames, delaysMs: frames.map(() => 40), size: 48 }, { colors: 64, frames: 10 })
+    const info = readGifInfo(r.bytes)
+    expect([info.width, info.height]).toEqual([48, 48])
   })
 })

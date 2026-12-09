@@ -164,6 +164,7 @@ function makeEmoji() {
       ref="resultCard"
       v-model:name="name"
       :url="result.blobUrl"
+      :data="result.data"
       :bytes="result.bytes"
       :report="result.report"
     />

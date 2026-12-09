@@ -33,6 +33,8 @@ export interface EncodeResult {
   params: EncodeParams
   /** Frames actually written. */
   frameCount: number
+  /** Real colours in the palette: one entry less than asked for, because one is kept for "transparent". */
+  paletteColors: number
   /** Total duration as stored in the file (ms). */
   durationMs: number
   /** The output contains transparent pixels. */
@@ -216,6 +218,7 @@ export function writeSelection(
     bytes,
     params: { colors: pal.colors, frames: k },
     frameCount: k,
+    paletteColors: pal.spare,
     // gifenc stores delays in whole 1/100 s
     durationMs: picked.delaysMs.reduce((sum, d) => sum + Math.round(d / 10) * 10, 0),
     transparent: sel.anyTransparent,

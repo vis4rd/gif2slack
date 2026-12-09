@@ -1,13 +1,19 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import GifInfoPanel from './GifInfoPanel.vue'
+import { useGifInfo } from '@/composables/useGifInfo'
 import { sanitizeEmojiName } from '@/lib/url'
 import { MAX_OUTPUT_FRAMES, SLACK_MAX_BYTES, TARGET_BYTES, type ConvertReport } from '@/lib/protocol'
 
 const props = defineProps<{
   url: string
+  /** The finished GIF's bytes: its info panel is read from these, so it describes the real file. */
+  data: Uint8Array
   bytes: number
   report: ConvertReport
 }>()
+
+const outputInfo = useGifInfo(() => props.data)
 
 const name = defineModel<string>('name', { required: true })
 
@@ -29,7 +35,7 @@ const reductions = computed(() => {
       `kept ${r.frames} of ${r.sourceFrames} frames (about ${Math.max(1, Math.round(r.fps))} fps)`,
     )
   }
-  if (r.colors < 256) parts.push(`${r.colors} colours`)
+  if (r.colorsReduced) parts.push(`${r.colors} colours`)
   return parts
 })
 /** Slack's own frame limit applied (the selection had more frames than an emoji may have). */
@@ -39,6 +45,13 @@ const frameLimited = computed(() => props.report.sourceFrames > MAX_OUTPUT_FRAME
 <template>
   <section class="card result" aria-labelledby="step3">
     <h2 id="step3"><span class="step">3</span> Your emoji</h2>
+    <GifInfoPanel
+      title="Output"
+      :info="outputInfo.info.value"
+      :colors="outputInfo.colors.value"
+      :colors-status="outputInfo.colorsStatus.value"
+      :error="outputInfo.error.value"
+    />
 
     <div class="result-body">
       <div class="swatches" :style="{ '--s': `${report.size}px` }">

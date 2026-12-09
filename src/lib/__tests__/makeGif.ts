@@ -63,3 +63,24 @@ export function rng(seed: number) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
 }
+
+/** Colourful, busy-ish animation: moving gradients plus a bouncing disc and a little noise. */
+export function busyFrames(count: number, size = 128, seed = 1): Uint8ClampedArray[] {
+  const rand = rng(seed)
+  return Array.from({ length: count }, (_, t) => {
+    const f = new Uint8ClampedArray(size * size * 4)
+    const cx = (size / 2) * (1 + Math.sin(t / 4))
+    const cy = (size / 2) * (1 + Math.cos(t / 5))
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const i = (y * size + x) * 4
+        const inDisc = (x - cx) ** 2 + (y - cy) ** 2 < 24 ** 2
+        f[i] = inDisc ? 255 : (x * 2 + t * 5 + rand() * 12) & 255
+        f[i + 1] = inDisc ? 220 : (y * 2 + t * 3 + rand() * 12) & 255
+        f[i + 2] = inDisc ? 40 : (x + y + t * 7 + rand() * 12) & 255
+        f[i + 3] = 255
+      }
+    }
+    return f
+  })
+}

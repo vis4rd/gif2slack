@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { ColorsStatus } from '@/composables/useGifInfo'
-import { formatBytes, formatDuration, formatFps } from '@/lib/format'
+import { formatBytes, formatColorCount, formatDuration, formatFps } from '@/lib/format'
 import type { ColorCount, GifInfo } from '@/lib/gifinfo'
 
 const props = defineProps<{
@@ -16,8 +16,7 @@ const props = defineProps<{
 const colorsText = computed(() => {
   if (props.colorsStatus === 'counting') return 'counting…'
   if (props.colorsStatus === 'failed' || !props.colors) return '—'
-  const c = props.colors
-  return `${c.approximate ? '≥ ' : ''}${c.count.toLocaleString('en-US')}`
+  return formatColorCount(props.colors.count, props.colors.approximate)
 })
 const colorsNote = computed(() =>
   props.colorsStatus === 'done' && props.colors?.transparent ? '+ transparency' : '',

@@ -1,5 +1,5 @@
 import { GifDecoder } from './decode'
-import { fitToBudget } from './encode'
+import { COLOR_STEPS, fitToBudget } from './encode'
 import { countColors } from './gifinfo'
 import { previewScale } from './preview'
 import { clampRange, pickOutputFrames } from './timeline'
@@ -57,7 +57,8 @@ function run(req: ConvertRequest): void {
 
   const report: ConvertReport = {
     size: req.out,
-    colors: fit.params.colors,
+    colors: fit.paletteColors,
+    colorsReduced: fit.params.colors < COLOR_STEPS[0]!,
     frames: fit.frameCount,
     sourceFrames: range.last - range.first + 1,
     durationMs: fit.durationMs,

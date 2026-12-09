@@ -12,6 +12,8 @@ import {
 export interface ConvertResult {
   /** Object URL of the finished emoji GIF. */
   blobUrl: string
+  /** The GIF itself (for reading its info back). */
+  data: Uint8Array
   bytes: number
   report: ConvertReport
 }
@@ -63,7 +65,12 @@ export function useConverter() {
         fail(msg.message)
       } else if (msg.type === 'done') {
         const blob = new Blob([msg.bytes as Uint8Array<ArrayBuffer>], { type: 'image/gif' })
-        result.value = { blobUrl: URL.createObjectURL(blob), bytes: msg.bytes.length, report: msg.report }
+        result.value = {
+          blobUrl: URL.createObjectURL(blob),
+          data: msg.bytes,
+          bytes: msg.bytes.length,
+          report: msg.report,
+        }
         status.value = 'done'
         stop()
       }

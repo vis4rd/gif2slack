@@ -11,31 +11,10 @@ import {
   writeSelection,
   type EncodeInput,
 } from '../encode'
-import { px, rng } from './makeGif'
+import { busyFrames, px, rng } from './makeGif'
 
 const SIZE = 128
 const BUDGET = 120 * 1024
-
-/** Colourful, busy-ish animation: moving gradients plus a bouncing disc and a little noise. */
-function busyFrames(count: number, size = SIZE, seed = 1): Uint8ClampedArray[] {
-  const rand = rng(seed)
-  return Array.from({ length: count }, (_, t) => {
-    const f = new Uint8ClampedArray(size * size * 4)
-    const cx = (size / 2) * (1 + Math.sin(t / 4))
-    const cy = (size / 2) * (1 + Math.cos(t / 5))
-    for (let y = 0; y < size; y++) {
-      for (let x = 0; x < size; x++) {
-        const i = (y * size + x) * 4
-        const inDisc = (x - cx) ** 2 + (y - cy) ** 2 < 24 ** 2
-        f[i] = inDisc ? 255 : (x * 2 + t * 5 + rand() * 12) & 255
-        f[i + 1] = inDisc ? 220 : (y * 2 + t * 3 + rand() * 12) & 255
-        f[i + 2] = inDisc ? 40 : (x + y + t * 7 + rand() * 12) & 255
-        f[i + 3] = 255
-      }
-    }
-    return f
-  })
-}
 
 /** Pure random RGB: the worst case for a colour quantizer. */
 function whiteNoiseFrames(count: number, seed = 7): Uint8ClampedArray[] {
@@ -119,6 +98,16 @@ describe('encodeAttempt', () => {
       const info = new GifReader(r.bytes).frameInfo(0)
       expect(info.palette_size).toBeLessThanOrEqual(Math.pow(2, Math.ceil(Math.log2(colors))))
     }
+  })
+
+  it('reports the real colour count: one less than the palette size, since one entry is reserved', () => {
+    for (const colors of [16, 24, 64, 256]) {
+      const r = encodeAttempt(input(busyFrames(6)), { colors, frames: 6 })
+      expect(r.paletteColors).toBe(colors - 1)
+    }
+    // flat art needs fewer than it was allowed
+    const f = paint((x) => (x < 64 ? [255, 0, 0] : [0, 0, 255]))
+    expect(encodeAttempt(input([f]), { colors: 256, frames: 1 }).paletteColors).toBe(2)
   })
 
   it('keeping fewer frames spreads them evenly and merges the dropped frames\' delays', () => {

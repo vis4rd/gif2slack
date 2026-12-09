@@ -13,6 +13,11 @@ export function formatDuration(ms: number): string {
   return `${minutes}:${seconds.toFixed(1).padStart(4, '0')}`
 }
 
+/** A colour count, with a "≥" when counting stopped early. */
+export function formatColorCount(count: number, approximate = false): string {
+  return `${approximate ? '≥ ' : ''}${count.toLocaleString('en-US')}`
+}
+
 /**
  * Average frame rate. `null` means a single frame ("still image"); `variable` marks GIFs whose
  * frames have different delays, where the average is only an approximation.
