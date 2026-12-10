@@ -8,7 +8,8 @@ import { buildTimeline, clampRange, summarizeRange, type FrameRange } from './ti
 
 /** Where the original GIF came from. */
 export type SourceOrigin =
-  | { kind: 'url'; input: string; url: string }
+  /** `retimedFrames`: frames of the original whose delay we replaced (see `seventv.ts`). */
+  | { kind: 'url'; input: string; url: string; retimedFrames?: number }
   | { kind: 'file'; fileName: string }
 
 export interface DebugMedia {
@@ -135,6 +136,9 @@ function sourceLines(origin: SourceOrigin): string[] {
   if (origin.kind === 'file') return [`  File: ${origin.fileName} (loaded from this computer, no link)`]
   const lines = [`  Link: ${origin.url}`]
   if (origin.input !== origin.url) lines.push(`  Typed or pasted: ${origin.input}`)
+  if (origin.retimedFrames) {
+    lines.push(`  Delays taken from the WebP version: ${origin.retimedFrames} frame(s) of the original`)
+  }
   return lines
 }
 

@@ -1,8 +1,9 @@
 # 7tv2slack
 
 Turn a GIF link into a Slack emoji. Paste a link, frame a square, download a **128 × 128 px GIF under 128 KB**
-(the tool aims for 120 KB so Slack has headroom). Everything runs in your browser: the only network request is the
-download of the GIF you asked for. There is no server, so it can be hosted on GitHub Pages.
+(the tool aims for 120 KB so Slack has headroom). Everything runs in your browser: the only network requests are the
+download of the GIF you asked for and, for 7TV emotes, of its WebP version (7TV's GIFs can have wrong frame timing,
+so the timing is taken from the WebP). There is no server, so it can be hosted on GitHub Pages.
 
 ## Using it
 
@@ -59,6 +60,7 @@ npm run preview    # serve dist/ locally
 
 | Path | What |
 |---|---|
+| `src/lib/seventv.ts` | Fixes the frame timing of 7TV GIFs using their WebP version |
 | `src/lib/crop.ts` | Pure crop geometry: stage margin, clamping, resize/zoom, presets, preview layout |
 | `src/lib/url.ts` | Link normalisation, CORS-aware fetch with size cap, GIF sniffing, emoji names |
 | `src/lib/decode.ts` | omggif wrapper that composites frames honouring disposal and transparency |

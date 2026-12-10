@@ -1,5 +1,6 @@
 import { onScopeDispose, ref, shallowRef } from 'vue'
 import type { SourceOrigin } from '@/lib/debug'
+import { fixSevenTvTiming } from '@/lib/seventv'
 import {
   LoadError,
   fetchGif,
@@ -62,13 +63,23 @@ export function useSource() {
   const loadUrl = (input: string) =>
     run(async (signal) => {
       const target = normalizeUrl(input)
-      const bytes = await fetchGif(target.url, {
+      const downloaded = await fetchGif(target.url, {
         signal,
         onProgress: (loaded, total) => (progress.value = { loaded, total }),
       })
+      const { bytes, changed } = await fixSevenTvTiming(target.url, downloaded, { signal })
       if (signal.aborted) return
-      setSource(bytes, nameFromUrl(target.url), { kind: 'url', input: input.trim(), url: target.url })
-      if (target.rewritten) notice.value = `Using the direct image link ${target.url}`
+      setSource(bytes, nameFromUrl(target.url), {
+        kind: 'url',
+        input: input.trim(),
+        url: target.url,
+        retimedFrames: changed,
+      })
+      const notes = [
+        target.rewritten ? `Using the direct image link ${target.url}` : '',
+        changed ? "Frame timing corrected from 7TV's WebP version (its GIF had it wrong)." : '',
+      ]
+      notice.value = notes.filter(Boolean).join('. ') || null
     })
 
   const loadFile = (file: File) =>
