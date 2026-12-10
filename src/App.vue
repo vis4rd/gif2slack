@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import CropEditor from './components/CropEditor.vue'
+import DebugDump from './components/DebugDump.vue'
 import GifInfoPanel from './components/GifInfoPanel.vue'
 import ResultCard from './components/ResultCard.vue'
 import SizeSelect from './components/SizeSelect.vue'
@@ -13,11 +14,14 @@ import { useGifInfo } from './composables/useGifInfo'
 import { usePlayer } from './composables/usePlayer'
 import { useSource } from './composables/useSource'
 import { DEFAULT_OUT, fitCrop, type Crop } from './lib/crop'
+import type { DebugInput } from './lib/debug'
 import { buildTimeline, clampRange, fullRange, type FrameRange } from './lib/timeline'
 
 const { source, loading, progress, error, notice, loadUrl, loadFile, cancel } = useSource()
 const { status, stage, pct, result, error: convertError, convert, reset } = useConverter()
 const sourceInfo = useGifInfo(() => source.value?.bytes)
+// Read back from the finished file, so it describes what actually gets downloaded.
+const outputInfo = useGifInfo(() => result.value?.data)
 const frames = useFrames(() => source.value?.bytes)
 
 // The part of the GIF to turn into an emoji (whole GIF by default). It drives both the preview
@@ -69,6 +73,22 @@ watch(result, async (r) => {
   await nextTick()
   resultCard.value?.$el.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
 })
+
+const debugInput = computed<DebugInput | null>(() => {
+  const s = source.value
+  if (!s) return null
+  const r = result.value
+  return {
+    origin: s.origin,
+    original: { bytes: s.bytes, colors: sourceInfo.colors.value },
+    output: r ? { bytes: r.data, colors: outputInfo.colors.value, report: r.report } : null,
+    settings: { crop: crop.value, range: activeRange.value, outSize: outSize.value },
+    convertError: convertError.value,
+  }
+})
+const countingColors = computed(
+  () => sourceInfo.colorsStatus.value === 'counting' || outputInfo.colorsStatus.value === 'counting',
+)
 
 function makeEmoji() {
   if (source.value) convert(source.value.bytes, crop.value, activeRange.value, outSize.value)
@@ -164,13 +184,22 @@ function makeEmoji() {
       ref="resultCard"
       v-model:name="name"
       :url="result.blobUrl"
-      :data="result.data"
       :bytes="result.bytes"
       :report="result.report"
+      :info="outputInfo.info.value"
+      :colors="outputInfo.colors.value"
+      :colors-status="outputInfo.colorsStatus.value"
+      :info-error="outputInfo.error.value"
     />
 
     <footer>
       Runs locally in your browser. Not affiliated with Slack.
+      <DebugDump
+        v-if="source && debugInput"
+        :name="source.name"
+        :input="debugInput"
+        :disabled="running || countingColors"
+      />
     </footer>
   </main>
 </template>

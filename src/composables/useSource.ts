@@ -1,4 +1,5 @@
 import { onScopeDispose, ref, shallowRef } from 'vue'
+import type { SourceOrigin } from '@/lib/debug'
 import {
   LoadError,
   fetchGif,
@@ -16,6 +17,8 @@ export interface Source {
   height: number
   /** Suggested emoji name derived from the link / file name. */
   name: string
+  /** The link or file it was loaded from (for the debug dump). */
+  origin: SourceOrigin
 }
 
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -30,9 +33,9 @@ export function useSource() {
   const notice = ref<string | null>(null)
   let controller: AbortController | null = null
 
-  function setSource(bytes: Uint8Array, name: string) {
+  function setSource(bytes: Uint8Array, name: string, origin: SourceOrigin) {
     const { width, height } = readGifSize(bytes)
-    source.value = { bytes, width, height, name }
+    source.value = { bytes, width, height, name, origin }
   }
 
   /** Run a load; a newer load (or cancel) aborts the one in flight. */
@@ -64,7 +67,7 @@ export function useSource() {
         onProgress: (loaded, total) => (progress.value = { loaded, total }),
       })
       if (signal.aborted) return
-      setSource(bytes, nameFromUrl(target.url))
+      setSource(bytes, nameFromUrl(target.url), { kind: 'url', input: input.trim(), url: target.url })
       if (target.rewritten) notice.value = `Using the direct image link ${target.url}`
     })
 
@@ -72,7 +75,7 @@ export function useSource() {
     run(async (signal) => {
       const bytes = await readGifFile(file)
       if (signal.aborted) return
-      setSource(bytes, nameFromFile(file.name))
+      setSource(bytes, nameFromFile(file.name), { kind: 'file', fileName: file.name })
     })
 
   const cancel = () => controller?.abort()

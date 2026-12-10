@@ -23,6 +23,9 @@ download of the GIF you asked for. There is no server, so it can be hosted on Gi
    resolution, frames, duration, frame rate, colours and size, read back from the file itself, so you can compare it with
    the **Original** panel. Download it, then add it in Slack under *Customize workspace → Emoji*.
 
+Reporting a bug? The faint **debug: txt zip** links in the footer download a text report comparing the original and
+output files (settings, link, per-frame timing); the zip adds both GIFs.
+
 If a host doesn't allow cross-origin downloads (CORS), the link can't be fetched from a web page. Save the GIF and drop
 the file instead. There is deliberately no CORS proxy: it would mean a server and a third party seeing your links.
 
@@ -63,10 +66,12 @@ npm run preview    # serve dist/ locally
 | `src/lib/encode.ts` | gifenc wrapper: palette, frame decimation, diff optimisation, quality ladder, size search |
 | `src/lib/gif.worker.ts` | Runs decode → render → encode, and colour counting, off the UI thread |
 | `src/lib/gifinfo.ts` | Frames, duration, fps, file size and exact colour count of a GIF |
+| `src/lib/debug.ts` | The text report of the debug dump |
+| `src/lib/zip.ts` | Minimal ZIP writer (stored, no compression) for the debug dump |
 | `src/lib/timeline.ts` | Frame start times, time → frame lookup, looping playback, range snapping, which frames to render |
 | `src/lib/preview.ts` | How far to shrink the decoded preview frames to stay within a memory budget |
 | `src/composables/` | `useSource` (loading), `useConverter` (worker lifecycle), `useGifInfo` (info + colour count), `useFrames` (decoded preview frames), `usePlayer` (animation clock) |
-| `src/components/` | `SourceInput`, `GifInfoPanel`, `CropEditor`, `FramePreview` (canvas), `TimelineStrip`, `TimeRangeFields`, `SizeSelect`, `ResultCard` |
+| `src/components/` | `SourceInput`, `GifInfoPanel`, `CropEditor`, `FramePreview` (canvas), `TimelineStrip`, `TimeRangeFields`, `SizeSelect`, `ResultCard`, `DebugDump` |
 
 Everything except `render.ts` is plain typed-array code and is covered by tests. `render.ts` and the UI were exercised end to end in
 headless Firefox (real link and file loading, crop dragging, conversion, and pixel checks of the output).

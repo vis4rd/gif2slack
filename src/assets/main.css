@@ -70,6 +70,22 @@ footer {
   text-align: center;
   padding-top: 8px;
 }
+/* the debug dump links: there for whoever looks for them, quiet for everyone else */
+.debug {
+  margin-left: 6px;
+  font-size: 0.7rem;
+  opacity: 0.4;
+}
+.debug:hover,
+.debug:focus-within {
+  opacity: 1;
+}
+.debug button {
+  padding: 0 2px;
+  background: none;
+  border: none;
+  text-decoration: underline;
+}
 
 /* --- cards, text ---------------------------------------------------------------------------- */
 

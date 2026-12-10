@@ -1,19 +1,21 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import GifInfoPanel from './GifInfoPanel.vue'
-import { useGifInfo } from '@/composables/useGifInfo'
+import type { ColorsStatus } from '@/composables/useGifInfo'
+import type { ColorCount, GifInfo } from '@/lib/gifinfo'
 import { sanitizeEmojiName } from '@/lib/url'
 import { MAX_OUTPUT_FRAMES, SLACK_MAX_BYTES, TARGET_BYTES, type ConvertReport } from '@/lib/protocol'
 
 const props = defineProps<{
   url: string
-  /** The finished GIF's bytes: its info panel is read from these, so it describes the real file. */
-  data: Uint8Array
   bytes: number
   report: ConvertReport
+  /** The finished file's own details, for its info panel (see `useGifInfo`). */
+  info: GifInfo | null
+  colors: ColorCount | null
+  colorsStatus: ColorsStatus
+  infoError: string | null
 }>()
-
-const outputInfo = useGifInfo(() => props.data)
 
 const name = defineModel<string>('name', { required: true })
 
@@ -47,10 +49,10 @@ const frameLimited = computed(() => props.report.sourceFrames > MAX_OUTPUT_FRAME
     <h2 id="step3"><span class="step">3</span> Your emoji</h2>
     <GifInfoPanel
       title="Output"
-      :info="outputInfo.info.value"
-      :colors="outputInfo.colors.value"
-      :colors-status="outputInfo.colorsStatus.value"
-      :error="outputInfo.error.value"
+      :info="info"
+      :colors="colors"
+      :colors-status="colorsStatus"
+      :error="infoError"
     />
 
     <div class="result-body">
