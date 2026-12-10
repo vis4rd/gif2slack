@@ -176,12 +176,6 @@ function endDrag(ev: PointerEvent) {
   }
 }
 
-function onWheel(ev: WheelEvent) {
-  if (props.disabled) return
-  // wheel up = zoom in on the picture = smaller square
-  crop.value = zoomCrop(crop.value, Math.exp(ev.deltaY * 0.0015), props.width, props.height)
-}
-
 function onKey(ev: KeyboardEvent) {
   if (props.disabled) return
   const step = crop.value.size * (ev.shiftKey ? 0.1 : 0.02)
@@ -243,7 +237,7 @@ const size = computed(() => Math.round(crop.value.size))
 
     <div class="editor-body">
       <div class="stage-col" :style="stageStyle">
-        <div ref="stage" class="stage checker" @wheel.prevent="onWheel">
+        <div ref="stage" class="stage checker">
           <FramePreview
             class="stage-canvas"
             :bitmaps="bitmaps"
@@ -334,7 +328,7 @@ const size = computed(() => Math.round(crop.value.size))
     </p>
 
     <p class="hint">
-      Drag the square to move it, drag a corner to resize, scroll to zoom. It can hang over the edge:
+      Drag the square to move it, drag a corner to resize. It can hang over the edge:
       the part outside the GIF becomes transparent.
     </p>
   </div>
