@@ -98,9 +98,9 @@ function makeEmoji() {
 <template>
   <main class="app">
     <header>
-      <h1>7tv2slack</h1>
+      <h1>gif2slack</h1>
       <p>
-        Turn a GIF link into a Slack emoji: up to 128 × 128 px, under 128 KB. Everything happens in your
+        Turn a GIF link into a Slack emoji: up to 128 x 128 px, under 128 KB. Everything happens in your
         browser, nothing is uploaded.
       </p>
     </header>

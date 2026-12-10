@@ -175,7 +175,7 @@ export function buildDebugReport(input: DebugInput, generatedAt: Date, userAgent
 
   const section = (title: string, lines: string[]) => ['', title, ...lines]
   return [
-    '7tv2slack debug info',
+    'gif2slack debug info',
     `Generated: ${generatedAt.toISOString()}`,
     `Browser: ${userAgent}`,
     ...section('SOURCE', sourceLines(input.origin)),
